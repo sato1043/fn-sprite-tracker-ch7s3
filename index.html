@@ -209,6 +209,7 @@ const SCHEMA = "1";
 const BASE_KEY = "sprites:ch7s3:v2";
 const BASE_OLD = "sprites:ch7s3";
 const TAG = "fortnite-sprite-tracker";
+const NAME_MAX = 24;
 
 let db = { active: 0, profiles: [] };
 let missingOnly = false;
@@ -391,11 +392,55 @@ function unpackBits(code){
   return owned;
 }
 
+// 名前はリンクへ生で載せ、読める形に保つ。逃がすのは載せると壊れる 4 文字だけ。
+// % を先に置換しないと、自分が作ったエスケープを二重に符号化する
+function encodeName(s){
+  return String(s)
+    .replace(/%/g, "%25").replace(/&/g, "%26")
+    .replace(/#/g, "%23").replace(/\+/g, "%2B");
+}
+
+// 受け取った名前はタブの見出しにもダイアログの文面にも入る。制御文字と双方向
+// 制御を落として長さを切る。改行を許すとダイアログの文面を偽装できる
+function normalizeName(s){
+  let out = "";
+  for (const ch of String(s == null ? "" : s)){
+    const c = ch.codePointAt(0);
+    const bidi = c === 0x200E || c === 0x200F || (c >= 0x202A && c <= 0x202E);
+    if (c < 0x20 || c === 0x7F || bidi) continue;
+    out += ch;
+  }
+  return out.trim().slice(0, NAME_MAX).trim();
+}
+
+function uniqueName(base){
+  for (let i = 1; ; i++){
+    const n = base + "(" + i + ")";
+    if (!db.profiles.some(p => p.name === n)) return n;
+  }
+}
+
+// 送り手の名前を初期値に使う。ただし既定名は全利用者で共通していて受け手には
+// 何も伝えないため、衝突と併せて連番へ落とす
+function suggestName(from){
+  if (!from || from === "自分" || db.profiles.some(p => p.name === from)) return uniqueName("フレンド");
+  return from;
+}
+
+// 共有リンク経由は必ず新しい記録として追加する。既存の記録へは書かない
+function acceptShared(shared, name){
+  const unique = db.profiles.some(p => p.name === name) ? uniqueName(name) : name;
+  db.profiles.push({ name: unique, owned: shared.owned });
+  db.active = db.profiles.length - 1;
+  save();
+  return unique;
+}
+
 function shareLink(p){
   const base = location.origin === "null"
     ? location.href.split("#")[0]
     : location.origin + location.pathname;
-  return base + "#s=" + SCHEMA + "." + packBits(p.owned) + "&n=" + encodeURIComponent(p.name);
+  return base + "#s=" + SCHEMA + "." + packBits(p.owned) + "&n=" + encodeName(p.name);
 }
 
 function readHash(){
@@ -407,7 +452,7 @@ function readHash(){
   const dot = s.indexOf(".");
   if (dot < 0 || s.slice(0, dot) !== SCHEMA) return null;
   try {
-    return { name: (q.get("n") || "共有された記録").trim(), owned: unpackBits(s.slice(dot + 1)) };
+    return { name: normalizeName(q.get("n")) || "共有された記録", owned: unpackBits(s.slice(dot + 1)) };
   } catch (e) { console.warn("bad share hash", e); return null; }
 }
 
@@ -563,12 +608,9 @@ $("x-in").onclick = () => {
   const shared = readHash();
   if (shared){
     const n = countOf(shared.owned);
-    if (confirm("「" + shared.name + "」の記録（" + n + " 体）を読み込みますか。\n同じ名前の記録があれば上書きします。")){
-      const hit = db.profiles.findIndex(p => p.name === shared.name);
-      if (hit >= 0) { db.profiles[hit].owned = shared.owned; db.active = hit; }
-      else { db.profiles.push(shared); db.active = db.profiles.length - 1; }
-      save();
-    }
+    const entered = prompt("共有された記録（" + n + " 体）を読み込みます。記録の名前を入力してください。", suggestName(shared.name));
+    const name = normalizeName(entered);
+    if (name) acceptShared(shared, name);
     history.replaceState(null, "", location.pathname + location.search);
   }
 
