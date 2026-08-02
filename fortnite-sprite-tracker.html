@@ -411,23 +411,41 @@ function readHash(){
   } catch (e) { console.warn("bad share hash", e); return null; }
 }
 
+async function writeNow(){
+  try {
+    await Store.set(KEY, JSON.stringify(db));
+    $("status").textContent = Store.label;
+    $("status").title = "";
+  } catch (e) {
+    $("status").textContent = "保存できません";
+    $("status").title = String(e && e.message ? e.message : e);
+    warn("保存に失敗しました：" + $("status").title + "　「読み書き」から書き出して保管してください。");
+    console.error("save failed", e);
+  }
+}
+
 function save(){
   if (Store.kind === "memory") { $("status").textContent = Store.label; return; }
   clearTimeout(saveTimer);
   $("status").textContent = "保存中…";
-  saveTimer = setTimeout(async () => {
-    try {
-      await Store.set(KEY, JSON.stringify(db));
-      $("status").textContent = Store.label;
-      $("status").title = "";
-    } catch (e) {
-      $("status").textContent = "保存できません";
-      $("status").title = String(e && e.message ? e.message : e);
-      warn("保存に失敗しました：" + $("status").title + "　「読み書き」から書き出して保管してください。");
-      console.error("save failed", e);
-    }
-  }, 400);
+  saveTimer = setTimeout(() => { saveTimer = null; writeNow(); }, 400);
 }
+
+// デバウンス待ちの変更を離脱・非表示化の時点で書き切る。beforeunload は
+// モバイルで発火しない経路があるため契機に採らない
+function flush(){
+  if (saveTimer === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  writeNow();
+}
+
+// visibilitychange の発火元は document、pagehide は window。伝播に頼らず
+// それぞれの発火元へ直接束ねる
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flush();
+});
+window.addEventListener("pagehide", flush);
 
 $("f-missing").onclick = function(){
   missingOnly = !missingOnly;
