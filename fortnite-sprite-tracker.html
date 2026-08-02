@@ -114,7 +114,7 @@
   <header>
     <p class="eyebrow">Chapter 7 · Season 3 — Runners</p>
     <h1>スプライト収集記録</h1>
-    <p class="sub">v41.30 時点・全111体。セルを押すと所持済みになり、記録は自動保存されます。</p>
+    <p class="sub">v41.30 時点・全<span class="n-total">111</span>体。セルを押すと所持済みになり、記録は自動保存されます。</p>
   </header>
 
   <details class="guide" id="guide" open>
@@ -135,7 +135,7 @@
 
   <div class="who" id="who" role="tablist" aria-label="記録の切り替え"></div>
 
-  <div class="tally"><b id="count">0</b><span>/ 111 所持</span><em id="pct">0%</em></div>
+  <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
   <div class="meter"><i id="meter"></i></div>
 
   <div class="legend" id="legend"></div>
@@ -222,6 +222,10 @@ V.forEach(v => {
   d.innerHTML = '<i style="background:' + v[1] + '"></i>' + v[0];
   $("legend").appendChild(d);
 });
+
+// 総数は ROWS / SOLO から描く。行を末尾に足すだけで表示が追従する。
+// HTML 側の数字は JS が動かないときの代替として残してある
+document.querySelectorAll(".n-total").forEach(e => { e.textContent = TOTAL; });
 
 function countOf(owned){ return Object.values(owned).filter(Boolean).length }
 
