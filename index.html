@@ -84,6 +84,8 @@
     font-family:ui-monospace,SFMono-Regular,monospace;resize:vertical;line-height:1.5}
   .io .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .io p{font-size:11px;color:var(--fg-3);line-height:1.7;margin:10px 0 0}
+  .io .lead{margin:0 0 10px}
+  #link-text{height:64px}
 
   .row{display:grid;grid-template-columns:minmax(88px,1fr) auto;gap:12px;align-items:center;
     padding:12px 0;border-bottom:1px solid var(--line)}
@@ -133,7 +135,7 @@
       <li>行がスプライト、列が変種です。空白は、その組み合わせが存在しないことを示します。</li>
       <li>「未所持のみ」を押すと、揃った行が隠れて残りだけが並びます。</li>
       <li>上のタブで記録を切り替えられます。「＋ 記録を追加」でフレンドのぶんを作れます。</li>
-      <li>「読み書き」から、JSON の書き出しと読み込み、共有リンクの作成ができます。</li>
+      <li>「共有リンクをコピー」でリンクを、「この記録をファイルに保存」で控えを作れます。控えは「読み込む」から戻せます。</li>
       <li>共有リンクを渡すと、相手の画面にその記録がタブとして読み込まれます。</li>
       <li>記録は自動で保存されます。右端の小さな文字が、いまの保存先です。</li>
       <li>この案内を畳むと、次からは閉じた状態で開きます。</li>
@@ -153,20 +155,22 @@
     <button class="ctl" id="f-missing" aria-pressed="false">未所持のみ</button>
     <button class="ctl" id="f-rename">名前を変更</button>
     <button class="ctl" id="f-delete">この記録を削除</button>
-    <button class="ctl" id="f-io" aria-pressed="false">読み書き</button>
+    <button class="ctl" id="x-link">共有リンクをコピー</button>
+    <button class="ctl" id="x-file">この記録をファイルに保存</button>
+    <button class="ctl" id="f-import" aria-pressed="false">読み込む</button>
     <span class="status" id="status">読み込み中…</span>
   </div>
 
-  <div class="io" id="io" hidden>
-    <h2>エクスポート・インポート</h2>
-    <textarea id="json" spellcheck="false" aria-label="JSON データ"></textarea>
+  <div class="io" id="link-out" hidden>
+    <p class="lead">コピーできませんでした。下の内容を選んでコピーしてください。</p>
+    <textarea id="link-text" readonly aria-label="共有リンク"></textarea>
+  </div>
+
+  <div class="io" id="import-box" hidden>
+    <h2>記録を読み込む</h2>
+    <textarea id="json" spellcheck="false" aria-label="読み込む JSON"></textarea>
     <div class="acts">
-      <button class="ctl" id="x-link">共有リンクを作る</button>
-      <button class="ctl" id="x-one">この記録を書き出す</button>
-      <button class="ctl" id="x-all">すべて書き出す</button>
-      <button class="ctl" id="x-copy">コピー</button>
-      <button class="ctl" id="x-file">ファイルに保存</button>
-      <button class="ctl" id="x-in">上の内容を読み込む</button>
+      <button class="ctl" id="x-in">この内容を読み込む</button>
     </div>
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
@@ -225,6 +229,8 @@ const BASE_KEY = "sprites:ch7s3:v2";
 const BASE_OLD = "sprites:ch7s3";
 const TAG = "fortnite-sprite-tracker";
 const NAME_MAX = 24;
+// 控えのファイル名の頭に付く。シーズン表記を含むので更新時はここを直す
+const FILE_PREFIX = "フォートナイト・C7S3・スプライト収集記録";
 
 let db = { active: 0, profiles: [] };
 let missingOnly = false;
@@ -479,7 +485,7 @@ async function writeNow(){
   } catch (e) {
     $("status").textContent = "保存できません";
     $("status").title = String(e && e.message ? e.message : e);
-    warn("保存に失敗しました：" + $("status").title + "　「読み書き」から書き出して保管してください。");
+    warn("保存に失敗しました：" + $("status").title + "　「この記録をファイルに保存」で控えを取ってください。");
     console.error("save failed", e);
   }
 }
@@ -528,43 +534,71 @@ $("f-delete").onclick = () => {
   save(); drawTabs(); tally(); render();
 };
 
-$("f-io").onclick = function(){
-  const open = $("io").hidden;
-  $("io").hidden = !open;
+$("f-import").onclick = function(){
+  const open = $("import-box").hidden;
+  $("import-box").hidden = !open;
   this.setAttribute("aria-pressed", open ? "true" : "false");
-  if (open) dump([cur()]);
+  if (open) $("json").focus();
 };
 
-function dump(profiles){
-  $("json").value = JSON.stringify({
+function exportJson(p){
+  return JSON.stringify({
     app: TAG, version: 2, exported: new Date().toISOString(),
-    profiles: profiles.map(p => ({ name: p.name, owned: p.owned }))
+    profiles: [{ name: p.name, owned: p.owned }]
   }, null, 1);
 }
 
-$("x-link").onclick = () => {
-  $("json").value = shareLink(cur());
-  $("json").focus();
-  $("json").setSelectionRange(0, $("json").value.length);
+// ファイル名に使えない文字を置き換える。正規表現のエスケープ列を使わず 1 文字ずつ
+// 判定する（エスケープ列がリテラルの制御文字として書き込まれる経路を避ける）
+function fileSafe(s){
+  const bad = "/:*?<>|" + String.fromCharCode(92) + String.fromCharCode(34);
+  let out = "";
+  for (const ch of String(s)) out += bad.includes(ch) ? "-" : ch;
+  while (out.length && (out[0] === "." || out[0] === " ")) out = out.slice(1);
+  while (out.length && (out[out.length - 1] === "." || out[out.length - 1] === " ")) out = out.slice(0, -1);
+  return out || "記録";
+}
+
+function stamp(){
+  const d = new Date(), p = n => (n < 10 ? "0" : "") + n;
+  return "" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+}
+
+function downloadName(p){
+  return FILE_PREFIX + "-" + fileSafe(p.name) + "-" + stamp() + ".json";
+}
+
+// 押した結果はボタン自身のラベルで返し、少し置いて元へ戻す
+function flash(btn, text, back){
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = back; }, 1600);
+}
+
+$("x-link").onclick = async function(){
+  const url = shareLink(cur());
+  try {
+    await navigator.clipboard.writeText(url);
+    $("link-out").hidden = true;
+    flash(this, "コピーしました！", "共有リンクをコピー");
+  } catch (e) {
+    // クリップボードは権限や文脈で失敗する。選んでコピーできる出口を出す
+    $("link-text").value = url;
+    $("link-out").hidden = false;
+    $("link-text").focus();
+    $("link-text").setSelectionRange(0, url.length);
+    flash(this, "コピーできません", "共有リンクをコピー");
+  }
 };
 
-$("x-one").onclick = () => dump([cur()]);
-$("x-all").onclick = () => dump(db.profiles);
-
-$("x-copy").onclick = async function(){
-  const ta = $("json");
-  try { await navigator.clipboard.writeText(ta.value); this.textContent = "コピーしました"; }
-  catch (e) { ta.select(); this.textContent = "選択しました"; }
-  setTimeout(() => { this.textContent = "コピー"; }, 1600);
-};
-
-$("x-file").onclick = () => {
-  const blob = new Blob([$("json").value], { type: "application/json" });
+$("x-file").onclick = function(){
+  const p = cur();
+  const blob = new Blob([exportJson(p)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "sprite-collection.json";
+  a.download = downloadName(p);
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  flash(this, "保存しました！", "この記録をファイルに保存");
 };
 
 $("x-in").onclick = () => {
@@ -617,7 +651,7 @@ $("x-in").onclick = () => {
   } else {
     db = { active: 0, profiles: [{ name: "自分", owned: {} }] };
     $("status").textContent = Store.label;
-    warn("この画面では保存領域を使えません。チェックした内容は「読み書き」→「すべて書き出す」→「コピー」で控えておき、次回そこから読み込んでください。ファイルをダウンロードしてブラウザで開けば、自動保存が働きます。");
+    warn("この画面では保存領域を使えません。チェックした内容は「この記録をファイルに保存」で控えておき、次回「読み込む」から戻してください。ファイルをダウンロードしてブラウザで開けば、自動保存が働きます。");
   }
   if (!db.profiles || !db.profiles.length) db.profiles = [{ name: "自分", owned: {} }];
   if (db.active >= db.profiles.length) db.active = 0;
