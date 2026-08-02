@@ -2,13 +2,13 @@
 ========================
 
 Fortnite チャプター 7 シーズン 3「Runners」のスプライト（全 111 体）を、所持済みか
-どうかチェックするページ。`fortnite-sprite-tracker.html` 1 ファイルで完結する。
+どうかチェックするページ。`index.html` 1 ファイルで完結する。
 
 ## 前提
 
 - ビルドなし、依存なし、バックエンドなし。ブラウザで開けば動く
 - 外部通信は Google Fonts の 2 書体のみ（Bricolage Grotesque / Zen Kaku Gothic New）
-- 想定の配信先は GitHub Pages。`index.html` にリネームしてリポジトリのルートに置き、
+- 想定の配信先は GitHub Pages。ルートの `index.html` がそのまま配信される。
   Settings → Pages → Deploy from a branch → `main` / `/ (root)`
 
 ## データモデル
