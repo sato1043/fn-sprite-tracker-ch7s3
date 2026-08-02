@@ -598,7 +598,9 @@ $("x-file").onclick = function(){
   a.download = downloadName(p);
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  flash(this, "保存しました！", "この記録をファイルに保存");
+  // 保存されたかどうかはこちらから分からない。ダイアログが出るか、黙って既定の
+  // 場所へ落ちるか、弾かれるかはブラウザ次第。結果はブラウザ自身の表示に委ね、
+  // ここでは何も名乗らない
 };
 
 $("x-in").onclick = () => {
