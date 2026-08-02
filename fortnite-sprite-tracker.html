@@ -261,6 +261,18 @@ function drawTabs(){
   w.appendChild(add);
 }
 
+function paintCell(b, owned, k, i){
+  const on = !!owned[k];
+  b.className = "cell" + (on ? " on" : "");
+  b.style.background = on ? V[i][1] : "";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+}
+
+function focusCell(k){
+  const el = $("grid").querySelector('[data-k="' + k + '"]');
+  if (el) el.focus();
+}
+
 function makeRow(name, vars, key){
   const owned = cur().owned;
   const have = vars.filter(v => owned[key + ":" + v]).length;
@@ -270,19 +282,29 @@ function makeRow(name, vars, key){
   const label = document.createElement("div");
   label.className = "name";
   label.innerHTML = name + "<small>" + have + " / " + vars.length + "</small>";
+  const tick = label.querySelector("small");
   const cells = document.createElement("div");
   cells.className = "cells";
   for (let i = 0; i < 8; i++){
     const b = document.createElement("button");
     if (!vars.includes(i)) { b.className = "cell void"; b.tabIndex = -1; b.setAttribute("aria-hidden","true"); }
     else {
-      const k = key + ":" + i, on = !!owned[k];
-      b.className = "cell" + (on ? " on" : "");
+      const k = key + ":" + i;
+      b.dataset.k = k;
       b.textContent = V[i][0].slice(0,2);
-      if (on) b.style.background = V[i][1];
-      b.setAttribute("aria-pressed", on ? "true" : "false");
       b.setAttribute("aria-label", name + " " + V[i][0]);
-      b.onclick = () => { owned[k] = !owned[k]; tally(); drawTabs(); save(); render(); };
+      paintCell(b, owned, k, i);
+      b.onclick = () => {
+        owned[k] = !owned[k];
+        tally(); drawTabs(); save();
+        // 揃った行は未所持のみで消えるため、そのときだけ作り直して同じセルへ戻す。
+        // 作り直さない経路では押したセルが残り、キーボードの操作位置を保てる
+        if (missingOnly) { render(); focusCell(k); }
+        else {
+          paintCell(b, owned, k, i);
+          tick.textContent = vars.filter(v => owned[key + ":" + v]).length + " / " + vars.length;
+        }
+      };
     }
     cells.appendChild(b);
   }
