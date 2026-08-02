@@ -1,6 +1,6 @@
 ---
 task: TASK0006
-status: in-progress
+status: frozen
 features: []
 requirements: []
 relates-to:
@@ -131,6 +131,9 @@ git show --stat --find-renames HEAD
   `render()` を挟む必要がある。実装側の全経路（起動時の読み込み・プロファイルの
   切替と追加と削除・JSON 読み込み・共有リンク受信）はいずれも差し替え後に再描画
   しており、欠陥ではない。ただし差し替えと再描画が対で必要な結合が存在する
+- `git show --stat` に pathspec を付けると rename 検出が働かず、改名先が
+  新規追加（583 行）として出る。内容差分がゼロであることを確かめるときは
+  pathspec を付けずに回す
 
 ## 機能への反映
 
