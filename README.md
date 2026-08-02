@@ -4,12 +4,15 @@
 Fortnite チャプター 7 シーズン 3「Runners」のスプライト（全 111 体）を、所持済みか
 どうかチェックするページ。`index.html` 1 ファイルで完結する。
 
+**公開先: https://sato1043.github.io/fn-sprite-tracker-ch7s3/**
+
 ## 前提
 
 - ビルドなし、依存なし、バックエンドなし。ブラウザで開けば動く
 - 外部通信は Google Fonts の 2 書体のみ（Bricolage Grotesque / Zen Kaku Gothic New）
-- 想定の配信先は GitHub Pages。ルートの `index.html` がそのまま配信される。
-  Settings → Pages → Deploy from a branch → `main` / `/ (root)`
+- 配信は GitHub Pages。設定は済んでいる（Deploy from a branch → `main` / `/ (root)`）。
+  `main` へ push すると自動でビルドが走り、実績では 30〜45 秒で反映される。
+  自分で workflow を書く必要はない
 
 ## データモデル
 
@@ -45,7 +48,9 @@ db = {
 キーは `sprites:ch7s3:v2`。`localStorage` を使うときだけ、`*.github.io` のパス第 1
 セグメント（＝リポジトリ名）を接頭辞に付ける。`<ユーザー名>.github.io` は全リポジトリで
 単一オリジンを共有するため。読み込みは `KEY` → `FALLBACK_KEYS` の順に探し、見つかったら
-次の保存で新しいキーに書き直す（移行用）。
+次の保存で新しいキーに書き直す（移行用）。公開先での実際のキーは
+`fn-sprite-tracker-ch7s3:sprites:ch7s3:v2`。ローカルで `file://` として開いたときは
+接頭辞が付かず別オリジンでもあるため、記録は行き来しない。
 
 書き込みは 400ms のデバウンス。並行更新は last-write-wins。デバウンス待ちの変更は
 `visibilitychange`（hidden）と `pagehide` で書き切る。`localStorage` は `setItem` が
