@@ -163,7 +163,7 @@
       <button class="ctl" id="x-file">ファイルに保存</button>
       <button class="ctl" id="x-in">上の内容を読み込む</button>
     </div>
-    <p>読み込みは名前で照合します。同じ名前の記録があれば上書き、なければ新しい記録として追加します。</p>
+    <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
 
   <div id="grid" aria-busy="true"></div>
@@ -570,16 +570,18 @@ $("x-in").onclick = () => {
     : Array.isArray(data.profiles) ? data.profiles
     : data.owned ? [data] : null;
   if (!incoming || !incoming.length) { alert("記録が見つかりませんでした。"); return; }
-  let added = 0, merged = 0;
+  let added = 0, skipped = 0;
   incoming.forEach(p => {
-    if (!p || typeof p.owned !== "object" || !p.owned) return;
-    const name = (p.name || "読み込み").toString().trim();
-    const hit = db.profiles.find(q => q.name === name);
-    if (hit) { hit.owned = p.owned; merged++; }
-    else { db.profiles.push({ name: name, owned: p.owned }); added++; }
+    if (!p || typeof p.owned !== "object" || !p.owned) { skipped++; return; }
+    // 読み込みは必ず新しい記録として増やす。手元の記録へは書かない
+    const name = normalizeName(p.name) || "読み込み";
+    const unique = db.profiles.some(q => q.name === name) ? uniqueName(name) : name;
+    db.profiles.push({ name: unique, owned: p.owned });
+    added++;
   });
   save(); drawTabs(); tally(); render();
-  alert("上書き " + merged + " 件、追加 " + added + " 件を読み込みました。");
+  alert("記録を " + added + " 件追加しました。"
+    + (skipped ? "読めなかったものが " + skipped + " 件ありました。" : ""));
 };
 
 (async function init(){
