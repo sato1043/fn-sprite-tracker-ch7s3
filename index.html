@@ -24,6 +24,7 @@
   h1{font-family:var(--disp);font-weight:800;font-size:clamp(26px,5vw,38px);
     letter-spacing:-.02em;margin:0 0 4px;line-height:1.1}
   .sub{color:var(--fg-2);font-size:13px;margin:0}
+  .sub a{color:var(--fg)}
 
   .guide{border:1px solid var(--line);border-radius:10px;background:var(--panel);
     padding:0 16px;margin:0 0 18px}
@@ -190,6 +191,20 @@
 </div>
 
 <script>
+// 埋め込みでは動かさない。枠の外に何を書かれるか分からず、このページが誰の何で
+// あるかを偽れるため。静的配信ではヘッダを付けられず、meta の frame-ancestors と
+// X-Frame-Options はどちらも効かないことを実測したので、実行時に見て弾く。
+// アプリ全体を条件分岐で包むと約 490 行の字下げになるため throw で止める
+if (window.top !== window.self) {
+  const w = document.querySelector(".wrap");
+  w.innerHTML = '<h1>スプライト収集記録</h1>'
+    + '<p class="sub">このページは、ほかのサイトに埋め込んだ状態では表示できません。</p>'
+    + '<p class="sub"><a id="open-top" target="_top">このページを開く</a></p>';
+  // ハッシュに何が入っているか分からないので、URL は属性として渡す
+  document.getElementById("open-top").href = location.href;
+  throw new Error("埋め込み表示のため停止しました");
+}
+
 const V = [
   ["基本","var(--v-base)"],["Gold","var(--v-gold)"],
   ["Gummy","var(--v-gummy)"],["Galaxy","var(--v-galaxy)"],
