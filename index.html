@@ -250,6 +250,7 @@
     <textarea id="json" spellcheck="false" aria-label="読み込む JSON"></textarea>
     <div class="acts">
       <button class="ctl" id="x-in">この内容を読み込む</button>
+      <button class="ctl" id="x-in-close">やめる</button>
     </div>
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
@@ -881,12 +882,16 @@ $("f-delete").onclick = () => {
   showHint();
 };
 
-$("f-import").onclick = function(){
-  const open = $("import-box").hidden;
-  $("import-box").hidden = !open;
-  this.setAttribute("aria-pressed", open ? "true" : "false");
-  if (open) $("json").focus();
-};
+// 開閉はここだけで決める。開く側と閉じる側で書き分けると、押された状態と実際の開閉が
+// 食い違う（片方だけ直したときに気づけない）
+function showImport(on){
+  $("import-box").hidden = !on;
+  $("f-import").setAttribute("aria-pressed", on ? "true" : "false");
+  if (on) $("json").focus();
+}
+
+$("f-import").onclick = () => showImport($("import-box").hidden);
+$("x-in-close").onclick = () => showImport(false);
 
 function exportJson(p){
   return JSON.stringify({
