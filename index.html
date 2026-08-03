@@ -243,6 +243,9 @@
   <div class="io" id="link-out" hidden>
     <p class="lead">コピーできませんでした。下の内容を選んでコピーしてください。</p>
     <textarea id="link-text" readonly aria-label="共有リンク"></textarea>
+    <div class="acts">
+      <button class="ctl" id="link-close">閉じる</button>
+    </div>
   </div>
 
   <div class="io" id="import-box" hidden>
@@ -944,6 +947,11 @@ async function copyLink(btn){
     flash(btn, "コピーできません", LINK_SUBMIT);
   }
 }
+
+// 出口は出来上がった表示を消すだけで、取り消す対象が無い。だから「やめる」でなく
+// 「閉じる」。開閉を関数へ寄せないのは、同期する連れの状態が無いため（読み込みの箱は
+// 「控えを読込」の押された状態を連れているので寄せてある）
+$("link-close").onclick = () => { $("link-out").hidden = true; };
 
 $("x-link").onclick = function(){
   const btn = this;
