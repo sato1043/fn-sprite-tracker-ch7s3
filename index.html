@@ -18,6 +18,13 @@
     -webkit-font-smoothing:antialiased}
   .wrap{max-width:680px;margin:0 auto;padding:32px 20px 72px}
 
+  /* 名前が決まるまで、記録に触れる部分をまとめて伏せる。記録が 0 件の間は
+     cur() が undefined を返すため、押されると落ちる。display:none なら
+     フォーカス順からも外れ、キーボードからも到達しない */
+  .gating .caution,.gating .guide,.gating .hint,.gating .who,.gating .tally,
+  .gating .meter,.gating .legend,.gating .bar,.gating #grid,
+  .gating .io:not(#gate){display:none}
+
   header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:20px}
   .eyebrow{font-family:var(--disp);font-weight:600;font-size:11px;letter-spacing:.18em;
     text-transform:uppercase;color:var(--fg-3);margin:0 0 10px}
@@ -44,6 +51,14 @@
 
   .caution{font-size:12px;line-height:1.7;color:#F2919B;background:#2A1418;
     border:1px solid #55232B;border-radius:8px;padding:10px 13px;margin:0 0 16px}
+
+  .hint{font-size:12px;line-height:1.7;color:var(--fg-2);background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;padding:12px 13px;margin:0 0 16px}
+  .hint[hidden]{display:none}
+  .hint p{margin:0 0 10px}
+  .hint .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .hint input{flex:1 1 150px;min-width:0;padding:8px 11px;font-size:13px}
+  .hint .err{margin:8px 0 0}
 
   .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:18px}
   .tab{font-family:var(--body);font-size:13px;color:var(--fg-2);background:transparent;
@@ -87,6 +102,18 @@
   .io p{font-size:11px;color:var(--fg-3);line-height:1.7;margin:10px 0 0}
   .io .lead{margin:0 0 10px}
   #link-text{height:64px}
+
+  .field{margin:0 0 14px}
+  .field[hidden]{display:none}
+  .field label{display:block;font-family:var(--disp);font-size:11px;font-weight:600;
+    letter-spacing:.1em;color:var(--fg-2);margin:0 0 6px}
+  .field .note,.field .err{margin:6px 0 0}
+  input[type="text"]{width:100%;background:var(--ink);color:var(--fg);
+    border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;
+    font-family:var(--body)}
+  input[type="text"]:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+  .err{font-size:12px;line-height:1.6;color:#F2919B;margin:0 0 10px}
+  .err[hidden]{display:none}
 
   .row{display:grid;grid-template-columns:minmax(88px,1fr) auto;gap:12px;align-items:center;
     padding:12px 0;border-bottom:1px solid var(--line)}
@@ -136,6 +163,7 @@
       <li>行がスプライト、列が変種です。空白は、その組み合わせが存在しないことを示します。</li>
       <li>「未所持のみ」を押すと、揃った行が隠れて残りだけが並びます。</li>
       <li>上のタブで記録を切り替えられます。「＋ 記録を追加」でフレンドのぶんを作れます。</li>
+      <li>記録の名前は共有リンクにも入り、渡した相手の画面に出ます。「名前を変更」でいつでも変えられます。</li>
       <li>「共有リンクをコピー」でリンクを、「この記録をファイルに保存」で控えを作れます。控えは「読み込む」から戻せます。</li>
       <li>共有リンクを渡すと、相手の画面にその記録がタブとして読み込まれます。</li>
       <li>記録は自動で保存されます。右端の小さな文字が、いまの保存先です。</li>
@@ -144,6 +172,35 @@
   </details>
 
   <p class="banner" id="banner" role="status" hidden></p>
+
+  <div class="io" id="gate" hidden>
+    <h2 id="gate-title">はじめまして</h2>
+    <p class="lead" id="gate-lead"></p>
+    <div class="field" id="gate-self-field">
+      <label for="gate-self">あなたの名前</label>
+      <input type="text" id="gate-self" autocomplete="off" spellcheck="false">
+      <p class="err" id="gate-err" hidden></p>
+    </div>
+    <div class="field" id="gate-share-field" hidden>
+      <label for="gate-share" id="gate-share-label">共有した人の名前</label>
+      <input type="text" id="gate-share" autocomplete="off" spellcheck="false">
+      <p class="note">空にすると、この記録は読み込みません。</p>
+    </div>
+    <div class="acts">
+      <button class="ctl" id="gate-go">はじめる</button>
+    </div>
+  </div>
+
+  <div class="hint" id="hint" hidden>
+    <p id="hint-lead"></p>
+    <div class="acts">
+      <input type="text" id="hint-input" placeholder="新しい名前"
+        aria-label="新しい名前" autocomplete="off" spellcheck="false">
+      <button class="ctl" id="hint-go">この名前にする</button>
+      <button class="ctl" id="hint-no">このままでよい</button>
+    </div>
+    <p class="err" id="hint-err" hidden></p>
+  </div>
 
   <div class="who" id="who" role="tablist" aria-label="記録の切り替え"></div>
 
@@ -160,6 +217,20 @@
     <button class="ctl" id="x-file">この記録をファイルに保存</button>
     <button class="ctl" id="f-import" aria-pressed="false">読み込む</button>
     <span class="status" id="status">読み込み中…</span>
+  </div>
+
+  <div class="io" id="name-box" hidden>
+    <h2 id="name-title"></h2>
+    <p class="lead" id="name-lead"></p>
+    <div class="field">
+      <label for="name-input" id="name-label">記録の名前</label>
+      <input type="text" id="name-input" autocomplete="off" spellcheck="false">
+      <p class="err" id="name-err" hidden></p>
+    </div>
+    <div class="acts">
+      <button class="ctl" id="name-go"></button>
+      <button class="ctl" id="name-close">やめる</button>
+    </div>
   </div>
 
   <div class="io" id="link-out" hidden>
@@ -244,6 +315,9 @@ const BASE_KEY = "sprites:ch7s3:v2";
 const BASE_OLD = "sprites:ch7s3";
 const TAG = "fortnite-sprite-tracker";
 const NAME_MAX = 24;
+// 初期化が付ける名前。全利用者で共通するため受け手には何も伝えない。改名の誘いと
+// 出力前の検査がこの値を見るので、文字列を散らさず 1 箇所へ閉じる
+const DEFAULT_NAME = "自分";
 // 控えのファイル名の頭に付く。シーズン表記を含むので更新時はここを直す
 const FILE_PREFIX = "フォートナイト・C7S3・スプライト収集記録";
 
@@ -264,6 +338,9 @@ V.forEach(v => {
 // HTML 側の数字は JS が動かないときの代替として残してある
 document.querySelectorAll(".n-total").forEach(e => { e.textContent = TOTAL; });
 
+// 名前の欄の上限は正規化の上限と同じ。HTML 側へ定数を書き写さない
+document.querySelectorAll('input[type="text"]').forEach(e => { e.maxLength = NAME_MAX; });
+
 function countOf(owned){ return Object.values(owned).filter(Boolean).length }
 
 function tally(){
@@ -282,19 +359,26 @@ function drawTabs(){
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", i === db.active ? "true" : "false");
     b.textContent = p.name + "  " + countOf(p.owned);
-    b.onclick = () => { db.active = i; save(); drawTabs(); tally(); render(); };
+    // 名前パネルは開いた時点の記録に紐づく。切り替えたまま確定させると、別の
+    // 記録を改名して表示中の記録を持ち出すことになるので閉じる
+    b.onclick = () => { closeName(); db.active = i; save(); drawTabs(); tally(); render(); };
     w.appendChild(b);
   });
   const add = document.createElement("button");
   add.className = "tab add";
   add.textContent = "＋ 記録を追加";
-  add.onclick = () => {
-    const name = prompt("新しい記録の名前", "フレンド");
-    if (!name) return;
-    db.profiles.push({ name: name.trim(), owned: {} });
-    db.active = db.profiles.length - 1;
-    save(); drawTabs(); tally(); render();
-  };
+  add.onclick = () => askName({
+    title: "記録を追加する",
+    lead: "フレンドのぶんの記録を作ります。",
+    label: "記録の名前",
+    value: "フレンド",
+    submit: "この名前で追加する",
+    done: name => {
+      db.profiles.push({ name: name, owned: {} });
+      db.active = db.profiles.length - 1;
+      save(); drawTabs(); tally(); render();
+    }
+  });
   w.appendChild(add);
 }
 
@@ -459,7 +543,7 @@ function uniqueName(base){
 // 送り手の名前を初期値に使う。ただし既定名は全利用者で共通していて受け手には
 // 何も伝えないため、衝突と併せて連番へ落とす
 function suggestName(from){
-  if (!from || from === "自分" || db.profiles.some(p => p.name === from)) return uniqueName("フレンド");
+  if (!from || from === DEFAULT_NAME || db.profiles.some(p => p.name === from)) return uniqueName("フレンド");
   return from;
 }
 
@@ -470,6 +554,135 @@ function acceptShared(shared, name){
   db.active = db.profiles.length - 1;
   save();
   return unique;
+}
+
+// 名前は prompt で受けない。抑制されうるため必須にできず、1 行しか聞けないため
+// 2 つ並べられず、初期値を空にするとキャンセルと空入力が同じ結果へ潰れる。
+// 代わりに画面内の 3 つの器で受ける（進めない / 断れる / 何も起きない）。
+
+// 名前を 1 つ受け取るパネル。閉じたときは何も起きず、元の操作も実行しない。
+// 記録の追加・改名・持ち出し前の検査はどれも同じ形なので 1 つの器を使い回す
+let namePending = null;
+
+function askName(opt){
+  namePending = opt.done;
+  $("name-title").textContent = opt.title;
+  $("name-lead").textContent = opt.lead;
+  $("name-label").textContent = opt.label;
+  $("name-go").textContent = opt.submit;
+  $("name-input").value = opt.value || "";
+  $("name-err").hidden = true;
+  $("name-box").hidden = false;
+  $("name-input").focus();
+  $("name-input").select();
+}
+
+function closeName(){
+  $("name-box").hidden = true;
+  namePending = null;
+}
+
+function submitName(){
+  const name = normalizeName($("name-input").value);
+  if (!name){
+    $("name-err").textContent = "名前を入れてください。";
+    $("name-err").hidden = false;
+    $("name-input").focus();
+    return;
+  }
+  const done = namePending;
+  closeName();
+  if (done) done(name);
+}
+
+$("name-go").onclick = submitName;
+$("name-close").onclick = closeName;
+$("name-input").onkeydown = e => { if (e.key === "Enter") submitName(); };
+
+// 名前が決まるまで先へ進ませない。共有リンクから初めて来たときは自分と送り手を
+// 1 枚で決める。分けて聞くと 1 回目が誰の名前なのか伝わらない
+function askGate(opt){
+  return new Promise(resolve => {
+    const wrap = document.querySelector(".wrap");
+    $("gate-title").textContent = opt.self ? "はじめまして" : "共有された記録を読み込みます";
+    $("gate-lead").textContent = opt.self && opt.share
+      ? "共有リンクから開きました。あなたの記録と、共有された記録の 2 つを作ります。それぞれに名前を付けてください。"
+      : opt.self
+        ? "あなたの記録に名前を付けてください。共有リンクを渡すと、相手の画面にはこの名前が出ます。"
+        : "受け取った記録に名前を付けてください。";
+    $("gate-self-field").hidden = !opt.self;
+    $("gate-share-field").hidden = !opt.share;
+    if (opt.share){
+      $("gate-share-label").textContent = "共有した人の名前（" + opt.count + " 体）";
+      $("gate-share").value = opt.suggest;
+    }
+    $("gate-self").value = "";
+    $("gate-err").hidden = true;
+    wrap.classList.add("gating");
+    $("gate").hidden = false;
+    (opt.self ? $("gate-self") : $("gate-share")).focus();
+
+    const go = () => {
+      const self = opt.self ? normalizeName($("gate-self").value) : "";
+      if (opt.self && !self){
+        $("gate-err").textContent = "あなたの名前を入れてください。";
+        $("gate-err").hidden = false;
+        $("gate-self").focus();
+        return;
+      }
+      wrap.classList.remove("gating");
+      $("gate").hidden = true;
+      resolve({ self: self, share: opt.share ? normalizeName($("gate-share").value) : "" });
+    };
+    $("gate-go").onclick = go;
+    $("gate-self").onkeydown = $("gate-share").onkeydown =
+      e => { if (e.key === "Enter") go(); };
+  });
+}
+
+// 既定名のままの記録に改名を促す。意思表示があったときにだけ既読にする（使い方の
+// details と同じ考え方）。保存できない環境では既読が残らず毎回出ることになり、
+// 提案でなく妨害になるので出さない。その環境は持ち出し前の検査が受け持つ
+function showHint(){
+  $("hint").hidden = true;
+  if (Store.kind === "memory" || db.nameAsked) return;
+  const p = db.profiles.find(x => x.name === DEFAULT_NAME);
+  if (!p) return;
+  $("hint-lead").textContent = "この記録の名前は「" + DEFAULT_NAME
+    + "」のままです。共有リンクを渡すと、相手の画面にも「" + DEFAULT_NAME + "」と出ます。";
+  $("hint-input").value = "";
+  $("hint-err").hidden = true;
+  $("hint").hidden = false;
+  const settle = () => { db.nameAsked = true; $("hint").hidden = true; save(); };
+  const rename = () => {
+    const name = normalizeName($("hint-input").value);
+    if (!name){
+      $("hint-err").textContent = "新しい名前を入れてください。";
+      $("hint-err").hidden = false;
+      $("hint-input").focus();
+      return;
+    }
+    // 帯を出したあとに、対象が「名前を変更」や持ち出し前の検査で改名されうる。
+    // いまも既定名のときにだけ書き換える
+    if (p.name === DEFAULT_NAME) p.name = name;
+    settle();
+    drawTabs();
+  };
+  $("hint-go").onclick = rename;
+  $("hint-no").onclick = settle;
+  $("hint-input").onkeydown = e => { if (e.key === "Enter") rename(); };
+}
+
+// 記録が外へ出る瞬間だけが実害の出る場面。渡した後では取り消せないため、既定名の
+// ままなら持ち出しを止めて名前を決めさせる。閉じれば持ち出しも改名も起きない
+function withName(opt, run){
+  const p = cur();
+  if (p.name !== DEFAULT_NAME) { run(); return; }
+  askName({
+    title: opt.title, lead: opt.lead, label: "この記録の名前",
+    value: "", submit: opt.submit,
+    done: name => { p.name = name; save(); drawTabs(); run(); }
+  });
 }
 
 function shareLink(p){
@@ -534,19 +747,24 @@ $("f-missing").onclick = function(){
   render();
 };
 
-$("f-rename").onclick = () => {
-  const name = prompt("記録の名前", cur().name);
-  if (!name) return;
-  cur().name = name.trim();
-  save(); drawTabs();
-};
+$("f-rename").onclick = () => askName({
+  title: "名前を変更する",
+  lead: "この記録の名前を変えます。共有リンクを渡すと、相手の画面にはこの名前が出ます。",
+  label: "記録の名前",
+  value: cur().name,
+  submit: "この名前にする",
+  done: name => { cur().name = name; save(); drawTabs(); }
+});
 
 $("f-delete").onclick = () => {
   if (db.profiles.length === 1) { alert("最後の記録は削除できません。"); return; }
   if (!confirm("「" + cur().name + "」を削除します。よろしいですか。")) return;
+  closeName();
   db.profiles.splice(db.active, 1);
   db.active = 0;
   save(); drawTabs(); tally(); render();
+  // 削除で既定名の記録が消えることも、残ることもある。帯を評価し直す
+  showHint();
 };
 
 $("f-import").onclick = function(){
@@ -589,23 +807,33 @@ function flash(btn, text, back){
   setTimeout(() => { btn.textContent = back; }, 1600);
 }
 
-$("x-link").onclick = async function(){
+async function copyLink(btn){
   const url = shareLink(cur());
   try {
     await navigator.clipboard.writeText(url);
     $("link-out").hidden = true;
-    flash(this, "コピーしました！", "共有リンクをコピー");
+    flash(btn, "コピーしました！", "共有リンクをコピー");
   } catch (e) {
     // クリップボードは権限や文脈で失敗する。選んでコピーできる出口を出す
     $("link-text").value = url;
     $("link-out").hidden = false;
     $("link-text").focus();
     $("link-text").setSelectionRange(0, url.length);
-    flash(this, "コピーできません", "共有リンクをコピー");
+    flash(btn, "コピーできません", "共有リンクをコピー");
   }
+}
+
+$("x-link").onclick = function(){
+  const btn = this;
+  withName({
+    title: "共有する前に名前を決めてください",
+    lead: "共有リンクには記録の名前が入ります。「" + DEFAULT_NAME
+      + "」のままでは、渡した相手にどの記録か分かりません。",
+    submit: "この名前でコピーする"
+  }, () => copyLink(btn));
 };
 
-$("x-file").onclick = function(){
+function saveFile(){
   const p = cur();
   const blob = new Blob([exportJson(p)], { type: "application/json" });
   const a = document.createElement("a");
@@ -616,7 +844,14 @@ $("x-file").onclick = function(){
   // 保存されたかどうかはこちらから分からない。ダイアログが出るか、黙って既定の
   // 場所へ落ちるか、弾かれるかはブラウザ次第。結果はブラウザ自身の表示に委ね、
   // ここでは何も名乗らない
-};
+}
+
+$("x-file").onclick = () => withName({
+  title: "保存する前に名前を決めてください",
+  lead: "控えのファイル名と中身に記録の名前が入ります。「" + DEFAULT_NAME
+    + "」のままでは、あとで見たときにどの記録か分かりません。",
+  submit: "この名前で保存する"
+}, saveFile);
 
 $("x-in").onclick = () => {
   let data;
@@ -655,32 +890,47 @@ $("x-in").onclick = () => {
           if (v) { legacy = JSON.parse(v); break; }
         } catch (e2) { console.warn("fallback read failed: " + k, e2); }
       }
-      if (legacy && Array.isArray(legacy.profiles)) { db = legacy; $("status").textContent = "移行しました"; }
-      else if (legacy && typeof legacy === "object") {
-        db = { active: 0, profiles: [{ name: "自分", owned: legacy }] };
-        $("status").textContent = countOf(legacy) ? "移行しました" : "新規記録";
+      if (legacy && Array.isArray(legacy.profiles)) {
+        db = legacy;
+        $("status").textContent = "移行しました";
+        save();
+      }
+      else if (legacy && typeof legacy === "object" && countOf(legacy)) {
+        // 旧形式からの移行は既定名で作る。移行の意味を変えず、改名の誘いへ委ねる
+        db = { active: 0, profiles: [{ name: DEFAULT_NAME, owned: legacy }] };
+        $("status").textContent = "移行しました";
+        save();
       } else {
-        db = { active: 0, profiles: [{ name: "自分", owned: {} }] };
+        // 記録は作らない。名前が決まってから作る
+        db = { active: 0, profiles: [] };
         $("status").textContent = "新規記録";
       }
-      save();
     }
   } else {
-    db = { active: 0, profiles: [{ name: "自分", owned: {} }] };
+    // 保存も既読の印も残らない環境では名前を聞かない。聞くと開くたびに同じ入力を
+    // 強いることになる。この環境は持ち出し前の検査が受け持つ
+    db = { active: 0, profiles: [{ name: DEFAULT_NAME, owned: {} }] };
     $("status").textContent = Store.label;
     warn("この画面では保存領域を使えません。チェックした内容は「この記録をファイルに保存」で控えておき、次回「読み込む」から戻してください。ファイルをダウンロードしてブラウザで開けば、自動保存が働きます。");
   }
-  if (!db.profiles || !db.profiles.length) db.profiles = [{ name: "自分", owned: {} }];
+  if (!db.profiles) db.profiles = [];
   if (db.active >= db.profiles.length) db.active = 0;
 
   const shared = readHash();
-  if (shared){
-    const n = countOf(shared.owned);
-    const entered = prompt("共有された記録（" + n + " 体）を読み込みます。記録の名前を入力してください。", suggestName(shared.name));
-    const name = normalizeName(entered);
-    if (name) acceptShared(shared, name);
-    history.replaceState(null, "", location.pathname + location.search);
+  const needSelf = !db.profiles.length;
+  if (needSelf || shared){
+    const got = await askGate({
+      self: needSelf,
+      share: !!shared,
+      count: shared ? countOf(shared.owned) : 0,
+      suggest: shared ? suggestName(shared.name) : ""
+    });
+    if (needSelf){ db.profiles.push({ name: got.self, owned: {} }); db.active = 0; }
+    // 名前が空なら共有記録は取り込まない（TASK0007 の挙動）
+    if (shared && got.share) acceptShared(shared, got.share);
+    save();
   }
+  if (shared) history.replaceState(null, "", location.pathname + location.search);
 
   const g = $("guide");
   g.open = !db.guideSeen;
@@ -688,6 +938,6 @@ $("x-in").onclick = () => {
     if (!g.open && !db.guideSeen) { db.guideSeen = true; save(); }
   });
 
-  drawTabs(); tally(); render();
+  drawTabs(); tally(); render(); showHint();
 })();
 </script>
