@@ -110,6 +110,10 @@
   .io .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .io p{font-size:11px;color:var(--fg-3);line-height:1.7;margin:10px 0 0}
   .io .lead{margin:0 0 10px}
+  /* 押した結果はこの 1 行に出す。成否で色だけを変え、場所は変えない
+     （場所を分けると、次に押したとき前の結果が別の場所に残る） */
+  .io .said{font-size:12px;color:var(--fg-2)}
+  .io .said.bad{color:#F2919B}
   #link-text{height:64px}
 
   .field{margin:0 0 14px}
@@ -240,6 +244,15 @@
     </div>
   </div>
 
+  <div class="io" id="del-box" hidden>
+    <h2>記録を削除する</h2>
+    <p class="lead" id="del-lead"></p>
+    <div class="acts">
+      <button class="ctl" id="del-go">削除する</button>
+      <button class="ctl" id="del-no">やめる</button>
+    </div>
+  </div>
+
   <div class="io" id="link-out" hidden>
     <p class="lead">コピーできませんでした。下の内容を選んでコピーしてください。</p>
     <textarea id="link-text" readonly aria-label="共有リンク"></textarea>
@@ -255,6 +268,7 @@
       <button class="ctl" id="x-in">この内容を読み込む</button>
       <button class="ctl" id="x-in-close">やめる</button>
     </div>
+    <p class="said" id="in-say" role="status" hidden></p>
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
 
@@ -379,9 +393,12 @@ function drawTabs(){
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", i === db.active ? "true" : "false");
     b.textContent = p.name + "  " + countOf(p.owned);
-    // 名前パネルは開いた時点の記録に紐づく。切り替えたまま確定させると、別の
-    // 記録を改名して表示中の記録を持ち出すことになるので閉じる
-    b.onclick = () => { closeName(); db.active = i; save(); drawTabs(); tally(); render(); };
+    // 名前パネルと削除の器は開いた時点の記録に紐づく。切り替えたまま確定させると、
+    // 別の記録を改名したり消したりすることになるので閉じる
+    b.onclick = () => {
+      closeName(); closeDel();
+      db.active = i; save(); drawTabs(); tally(); render();
+    };
     w.appendChild(b);
   });
 }
@@ -601,6 +618,26 @@ function acceptShared(shared, name){
   return unique;
 }
 
+// 器を開いた操作子を覚えておき、閉じるときに戻す。器が hidden になるとフォーカスを持つ
+// 要素が描かれなくなり、HTML の focus fixup rule でフォーカスが <body> へ落ちる。次の
+// Tab が文書の先頭から始まるため、キーボードでは器を閉じるたび一覧の手前へ戻される
+const openers = {};
+
+function markOpener(id){
+  openers[id] = document.activeElement;
+}
+
+function restoreOpener(id){
+  const el = openers[id];
+  openers[id] = null;
+  if (!el || !el.isConnected) return;
+  // 器の外へ既にフォーカスが移っているなら奪わない。名前パネルはタブの切り替えと記録の
+  // 削除でも閉じるため、無条件に戻すと押したばかりのタブから取り上げることになる
+  const now = document.activeElement;
+  if (now && now !== document.body && !$(id).contains(now)) return;
+  el.focus();
+}
+
 // 名前は prompt で受けない。抑制されうるため必須にできず、1 行しか聞けないため
 // 2 つ並べられず、初期値を空にするとキャンセルと空入力が同じ結果へ潰れる。
 // 代わりに画面内の 3 つの器で受ける（進めない / 断れる / 何も起きない）。
@@ -623,6 +660,7 @@ function askName(opt){
   $("name-go").textContent = opt.submit;
   $("name-input").value = opt.value || "";
   $("name-err").hidden = true;
+  markOpener("name-box");
   $("name-box").hidden = false;
   $("name-input").focus();
   $("name-input").select();
@@ -633,6 +671,7 @@ function closeName(){
   namePending = null;
   nameSelf = null;
   nameOffer = null;
+  restoreOpener("name-box");
 }
 
 function submitName(){
@@ -874,11 +913,45 @@ $("f-rename").onclick = () => {
   });
 };
 
-$("f-delete").onclick = () => {
-  if (db.profiles.length === 1) { alert("最後の記録は削除できません。"); return; }
-  if (!confirm("「" + cur().name + "」を削除します。よろしいですか。")) return;
+// 押しても効かない理由もボタン自身のラベルで返す。1 件しかないという当たり前の事実に、
+// 器を開いて閉じる操作まで強いない。戻す先は書き換わる前のラベルから取る
+const DELETE_LABEL = $("f-delete").textContent;
+
+// 削除は取り消せないので、確認は画面内の器で受ける（ダイアログは抑制されると confirm が
+// false を返し、削除が静かに取り消される）。開いた時点の記録に紐づけ、確定までの間に
+// 表示が移っても対象は動かさない
+let delTarget = null;
+
+$("f-delete").onclick = function(){
+  if (db.profiles.length === 1) { flash(this, "1 件では消せません", DELETE_LABEL); return; }
+  const p = cur();
+  const n = countOf(p.owned);
+  delTarget = p;
+  $("del-lead").textContent = "「" + p.name + "」を削除します。"
+    + (n ? "所持済みの " + n + " 体も消えます。" : "") + "元に戻せません。";
+  markOpener("del-box");
+  $("del-box").hidden = false;
+  // 取り消しを既定にする。開いた時点で「やめる」にフォーカスがあるので、そのまま
+  // Enter を押しても削除は起きない
+  $("del-no").focus();
+};
+
+function closeDel(){
+  $("del-box").hidden = true;
+  delTarget = null;
+  restoreOpener("del-box");
+}
+
+$("del-no").onclick = closeDel;
+
+$("del-go").onclick = () => {
+  const p = delTarget;
+  closeDel();
+  // 覚えた記録の現在の位置を引く。db.active は器が開いている間にも動きうる
+  const i = p ? db.profiles.indexOf(p) : -1;
+  if (i < 0) return;
   closeName();
-  db.profiles.splice(db.active, 1);
+  db.profiles.splice(i, 1);
   db.active = 0;
   save(); drawTabs(); tally(); render();
   // 削除で既定名の記録が消えることも、残ることもある。帯を評価し直す
@@ -888,9 +961,21 @@ $("f-delete").onclick = () => {
 // 開閉はここだけで決める。開く側と閉じる側で書き分けると、押された状態と実際の開閉が
 // 食い違う（片方だけ直したときに気づけない）
 function showImport(on){
+  if (on) markOpener("import-box");
   $("import-box").hidden = !on;
   $("f-import").setAttribute("aria-pressed", on ? "true" : "false");
-  if (on) $("json").focus();
+  if (on) { $("in-say").hidden = true; $("json").focus(); }
+  else restoreOpener("import-box");
+}
+
+// 読み込みの結果は箱の中へ出す。押したあとも箱は開いたままなので、結果が視線の先に出る。
+// ダイアログは読み上げの流れを止めて必ず読まれるが、段落は黙って差し替わるだけなので
+// role="status" を付けて伝わる相手を減らさない
+function sayImport(msg, bad){
+  const el = $("in-say");
+  el.textContent = msg;
+  el.className = bad ? "said bad" : "said";
+  el.hidden = false;
 }
 
 $("f-import").onclick = () => showImport($("import-box").hidden);
@@ -937,10 +1022,12 @@ async function copyLink(btn){
   try {
     await navigator.clipboard.writeText(url);
     $("link-out").hidden = true;
+    restoreOpener("link-out");
     flash(btn, "コピーしました！", LINK_SUBMIT);
   } catch (e) {
     // クリップボードは権限や文脈で失敗する。選んでコピーできる出口を出す
     $("link-text").value = url;
+    markOpener("link-out");
     $("link-out").hidden = false;
     $("link-text").focus();
     $("link-text").setSelectionRange(0, url.length);
@@ -951,7 +1038,7 @@ async function copyLink(btn){
 // 出口は出来上がった表示を消すだけで、取り消す対象が無い。だから「やめる」でなく
 // 「閉じる」。開閉を関数へ寄せないのは、同期する連れの状態が無いため（読み込みの箱は
 // 「控えを読込」の押された状態を連れているので寄せてある）
-$("link-close").onclick = () => { $("link-out").hidden = true; };
+$("link-close").onclick = () => { $("link-out").hidden = true; restoreOpener("link-out"); };
 
 $("x-link").onclick = function(){
   const btn = this;
@@ -986,11 +1073,11 @@ $("x-file").onclick = () => withName({
 $("x-in").onclick = () => {
   let data;
   try { data = JSON.parse($("json").value); }
-  catch (e) { alert("JSON として読めませんでした。"); return; }
+  catch (e) { sayImport("JSON として読めませんでした。", true); return; }
   const incoming = Array.isArray(data) ? data
     : Array.isArray(data.profiles) ? data.profiles
     : data.owned ? [data] : null;
-  if (!incoming || !incoming.length) { alert("記録が見つかりませんでした。"); return; }
+  if (!incoming || !incoming.length) { sayImport("記録が見つかりませんでした。", true); return; }
   let added = 0, skipped = 0, renamed = 0;
   incoming.forEach(p => {
     if (!p || typeof p.owned !== "object" || !p.owned) { skipped++; return; }
@@ -1003,9 +1090,9 @@ $("x-in").onclick = () => {
   });
   save(); drawTabs(); tally(); render();
   // 一度に可変件数を受けるため、ここだけは確認を挟まず件数で知らせる
-  alert("記録を " + added + " 件追加しました。"
+  sayImport("記録を " + added + " 件追加しました。"
     + (renamed ? "同じ名前があったため " + renamed + " 件に番号を付けました。" : "")
-    + (skipped ? "読めなかったものが " + skipped + " 件ありました。" : ""));
+    + (skipped ? "読めなかったものが " + skipped + " 件ありました。" : ""), false);
 };
 
 (async function init(){
