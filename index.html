@@ -21,8 +21,10 @@
   /* 名前が決まるまで、記録に触れる部分をまとめて伏せる。記録が 0 件の間は
      cur() が undefined を返すため、押されると落ちる。display:none なら
      フォーカス順からも外れ、キーボードからも到達しない */
-  .gating .caution,.gating .guide,.gating .hint,.gating .who,.gating .tally,
-  .gating .meter,.gating .legend,.gating .bar,.gating #grid,
+  /* ゲート中に隠すものの列挙。段や行を足したらここへも足す。加え忘れは画面に出るまで
+     気づけない（隠すものを挙げる形なので、挙げ漏れがそのまま露出になる） */
+  .gating .caution,.gating .guide,.gating .hint,.gating .who-line,.gating .tally,
+  .gating .meter,.gating .legend,.gating .bar,.gating .view,.gating #grid,
   .gating .io:not(#gate){display:none}
 
   header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:20px}
@@ -60,12 +62,12 @@
   .hint input{flex:1 1 150px;min-width:0;padding:8px 11px;font-size:13px}
   .hint .err{margin:8px 0 0}
 
-  .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:18px}
+  .who-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:8px}
+  .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .tab{font-family:var(--body);font-size:13px;color:var(--fg-2);background:transparent;
     border:1px solid var(--line);padding:8px 15px;border-radius:999px;cursor:pointer}
   .tab:hover{color:var(--fg);border-color:var(--fg-3)}
   .tab[aria-selected="true"]{color:var(--ink);background:var(--fg);border-color:var(--fg);font-weight:500}
-  .tab.add{color:var(--fg-3);padding:8px 13px}
 
   .tally{display:flex;align-items:flex-end;gap:14px;margin:20px 0 10px}
   .tally b{font-family:var(--disp);font-weight:800;font-size:clamp(40px,9vw,64px);
@@ -82,11 +84,18 @@
     font-family:var(--disp);letter-spacing:.04em}
   .legend i{width:9px;height:9px;border-radius:2px;display:block}
 
-  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+  .bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+  .view{display:flex;align-items:center;margin-bottom:18px}
   button.ctl{font-family:var(--body);font-size:12px;color:var(--fg-2);background:transparent;
     border:1px solid var(--line);padding:7px 13px;border-radius:999px;cursor:pointer}
   button.ctl:hover{color:var(--fg);border-color:var(--fg-3)}
   button.ctl[aria-pressed="true"]{color:var(--ink);background:var(--fg);border-color:var(--fg)}
+  /* pill は選ぶもの・状態を持つもの。文字リンクは実行するもの。形で意味を分ける。
+     枠線が無いぶん触れる面積が減るので、縦の余白で pill と同じ高さを保つ */
+  button.act{font-family:var(--body);font-size:11px;color:var(--fg-3);background:transparent;
+    border:0;padding:9px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  button.act:hover{color:var(--fg)}
+  button.act[aria-pressed="true"]{color:var(--fg)}
   .status{font-size:11px;color:var(--fg-3);margin-left:auto;font-family:var(--disp);
     letter-spacing:.06em}
 
@@ -162,9 +171,10 @@
       <li>セルを押すと所持済みになり、色が付きます。もう一度押すと解除です。</li>
       <li>行がスプライト、列が変種です。空白は、その組み合わせが存在しないことを示します。</li>
       <li>「未所持のみ」を押すと、揃った行が隠れて残りだけが並びます。</li>
-      <li>上のタブで記録を切り替えられます。「＋ 記録を追加」でフレンドのぶんを作れます。</li>
+      <li>上の丸いタブで記録を切り替えられます。その下の並びが、いま見ている記録への操作です。</li>
+      <li>「＋ 追加」でフレンドのぶんを作れます。「－ 削除」で消せます。</li>
       <li>記録の名前は共有リンクにも入り、渡した相手の画面に出ます。「名前を変更」でいつでも変えられます。</li>
-      <li>「共有リンクをコピー」でリンクを、「この記録をファイルに保存」で控えを作れます。控えは「読み込む」から戻せます。</li>
+      <li>「共有リンクをコピー」でリンクを、「控えを保存」でファイルの控えを作れます。控えは「控えを読込」から戻せます。</li>
       <li>共有リンクを渡すと、相手の画面にその記録がタブとして読み込まれます。</li>
       <li>記録は自動で保存されます。右端の小さな文字が、いまの保存先です。</li>
       <li>この案内を畳むと、次からは閉じた状態で開きます。</li>
@@ -202,20 +212,17 @@
     <p class="err" id="hint-err" hidden></p>
   </div>
 
-  <div class="who" id="who" role="tablist" aria-label="記録の切り替え"></div>
-
-  <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
-  <div class="meter"><i id="meter"></i></div>
-
-  <div class="legend" id="legend"></div>
+  <div class="who-line">
+    <div class="who" id="who" role="tablist" aria-label="記録の切り替え"></div>
+    <button class="act" id="x-link">共有リンクをコピー</button>
+  </div>
 
   <div class="bar">
-    <button class="ctl" id="f-missing" aria-pressed="false">未所持のみ</button>
-    <button class="ctl" id="f-rename">名前を変更</button>
-    <button class="ctl" id="f-delete">この記録を削除</button>
-    <button class="ctl" id="x-link">共有リンクをコピー</button>
-    <button class="ctl" id="x-file">この記録をファイルに保存</button>
-    <button class="ctl" id="f-import" aria-pressed="false">読み込む</button>
+    <button class="act" id="f-add">＋ 追加</button>
+    <button class="act" id="f-delete">－ 削除</button>
+    <button class="act" id="f-rename">名前を変更</button>
+    <button class="act" id="x-file">控えを保存</button>
+    <button class="act" id="f-import" aria-pressed="false">控えを読込</button>
     <span class="status" id="status">読み込み中…</span>
   </div>
 
@@ -245,6 +252,15 @@
       <button class="ctl" id="x-in">この内容を読み込む</button>
     </div>
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
+  </div>
+
+  <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
+  <div class="meter"><i id="meter"></i></div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="view">
+    <button class="ctl" id="f-missing" aria-pressed="false">未所持のみ</button>
   </div>
 
   <div id="grid" aria-busy="true"></div>
@@ -364,26 +380,24 @@ function drawTabs(){
     b.onclick = () => { closeName(); db.active = i; save(); drawTabs(); tally(); render(); };
     w.appendChild(b);
   });
-  const add = document.createElement("button");
-  add.className = "tab add";
-  add.textContent = "＋ 記録を追加";
-  add.onclick = () => askName({
-    title: "記録を追加する",
-    lead: "フレンドのぶんの記録を作ります。誰の記録か分かる名前を付けてください。"
-      + "共有リンクを渡すと、相手の画面にはこの名前が出ます。",
-    label: "記録の名前",
-    // 既定値を置くと、その名前を選んだ意識が残らないまま確定できる。空欄から
-    // 入れてもらう。placeholder も置かない（具体名を薄く示すとその語へ誘導する）
-    value: "",
-    submit: "この名前で追加する",
-    done: name => {
-      db.profiles.push({ name: name, owned: {} });
-      db.active = db.profiles.length - 1;
-      save(); drawTabs(); tally(); render();
-    }
-  });
-  w.appendChild(add);
 }
+
+// 記録を増やす操作はタブの並びでなく操作の段に置く。タブは選ぶもの、段は実行するもの
+$("f-add").onclick = () => askName({
+  title: "記録を追加する",
+  lead: "フレンドのぶんの記録を作ります。誰の記録か分かる名前を付けてください。"
+    + "共有リンクを渡すと、相手の画面にはこの名前が出ます。",
+  label: "記録の名前",
+  // 既定値を置くと、その名前を選んだ意識が残らないまま確定できる。空欄から
+  // 入れてもらう。placeholder も置かない（具体名を薄く示すとその語へ誘導する）
+  value: "",
+  submit: "この名前で追加する",
+  done: name => {
+    db.profiles.push({ name: name, owned: {} });
+    db.active = db.profiles.length - 1;
+    save(); drawTabs(); tally(); render();
+  }
+});
 
 function paintCell(b, owned, k, i){
   const on = !!owned[k];
@@ -901,25 +915,28 @@ function downloadName(p){
   return FILE_PREFIX + "-" + fileSafe(p.name) + "-" + stamp() + ".json";
 }
 
-// 押した結果はボタン自身のラベルで返し、少し置いて元へ戻す
+// 押した結果はボタン自身のラベルで返し、少し置いて元へ戻す。戻す先は書き換わる前の
+// ラベルから取る。文字列で持つと、ラベルを変えたときに古い語へ戻ってしまう
 function flash(btn, text, back){
   btn.textContent = text;
   setTimeout(() => { btn.textContent = back; }, 1600);
 }
+
+const LINK_SUBMIT = $("x-link").textContent;
 
 async function copyLink(btn){
   const url = shareLink(cur());
   try {
     await navigator.clipboard.writeText(url);
     $("link-out").hidden = true;
-    flash(btn, "コピーしました！", "共有リンクをコピー");
+    flash(btn, "コピーしました！", LINK_SUBMIT);
   } catch (e) {
     // クリップボードは権限や文脈で失敗する。選んでコピーできる出口を出す
     $("link-text").value = url;
     $("link-out").hidden = false;
     $("link-text").focus();
     $("link-text").setSelectionRange(0, url.length);
-    flash(btn, "コピーできません", "共有リンクをコピー");
+    flash(btn, "コピーできません", LINK_SUBMIT);
   }
 }
 
