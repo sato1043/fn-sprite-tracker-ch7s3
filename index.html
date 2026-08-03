@@ -536,23 +536,47 @@ function normalizeName(s){
   return out.trim().slice(0, NAME_MAX).trim();
 }
 
-function uniqueName(base){
+// 名前の衝突の判定はこの 3 つだけに置く。口ごとに書くと規則が割れる（改名では自分
+// 自身を衝突相手に数えてはいけない、という違いを取りこぼす）
+//
+// self  改名の対象。その記録自身は衝突相手にしない（同じ名前で確定しても番号が付かない）
+// others まだ記録になっていない名前。ゲートで自分の名前を同時に決めるときに使う
+function nameTaken(self, others){
+  return n => db.profiles.some(p => p !== self && p.name === n)
+    || (others || []).indexOf(n) !== -1;
+}
+
+function uniqueName(base, taken){
   for (let i = 1; ; i++){
     const n = base + "(" + i + ")";
-    if (!db.profiles.some(p => p.name === n)) return n;
+    if (!taken(n)) return n;
   }
+}
+
+// 衝突するときだけ連番へ落とす。空いていれば渡された名前をそのまま返す
+function resolveName(name, self, others){
+  const taken = nameTaken(self, others);
+  return taken(name) ? uniqueName(name, taken) : name;
+}
+
+// 連番になることを知らせる文。口ごとに書き分けると言い回しがずれる
+function takenNotice(name, unique){
+  return "「" + name + "」はすでにあります。「" + unique + "」になります。";
 }
 
 // 送り手の名前を初期値に使う。ただし既定名は全利用者で共通していて受け手には
 // 何も伝えないため、衝突と併せて連番へ落とす
 function suggestName(from){
-  if (!from || from === DEFAULT_NAME || db.profiles.some(p => p.name === from)) return uniqueName("フレンド");
+  const taken = nameTaken(null, null);
+  if (!from || from === DEFAULT_NAME || taken(from)){
+    return uniqueName("フレンド", taken);
+  }
   return from;
 }
 
 // 共有リンク経由は必ず新しい記録として追加する。既存の記録へは書かない
 function acceptShared(shared, name){
-  const unique = db.profiles.some(p => p.name === name) ? uniqueName(name) : name;
+  const unique = resolveName(name, null, null);
   db.profiles.push({ name: unique, owned: shared.owned });
   db.active = db.profiles.length - 1;
   save();
@@ -566,9 +590,15 @@ function acceptShared(shared, name){
 // 名前を 1 つ受け取るパネル。閉じたときは何も起きず、元の操作も実行しない。
 // 記録の追加・改名・持ち出し前の検査はどれも同じ形なので 1 つの器を使い回す
 let namePending = null;
+let nameSelf = null;      // 改名のときの対象。追加では null
+let nameSubmit = "";      // 連番を提示する前のボタンの文言
+let nameOffer = null;     // 提示済みの連番付きの名前。入力が変わったら捨てる
 
 function askName(opt){
   namePending = opt.done;
+  nameSelf = opt.self || null;
+  nameSubmit = opt.submit;
+  nameOffer = null;
   $("name-title").textContent = opt.title;
   $("name-lead").textContent = opt.lead;
   $("name-label").textContent = opt.label;
@@ -583,6 +613,8 @@ function askName(opt){
 function closeName(){
   $("name-box").hidden = true;
   namePending = null;
+  nameSelf = null;
+  nameOffer = null;
 }
 
 function submitName(){
@@ -593,14 +625,37 @@ function submitName(){
     $("name-input").focus();
     return;
   }
+  const unique = resolveName(name, nameSelf, null);
+  // 黙って別名にしない。連番になる名前を見せ、押し直してもらってから確定する
+  if (unique !== name && nameOffer !== unique){
+    nameOffer = unique;
+    $("name-err").textContent = takenNotice(name, unique);
+    $("name-err").hidden = false;
+    // どの用途のボタンも「この名前で〜する」の形。主語だけを差し替える。置換を関数で
+    // 渡すのは、名前に `$&` 等が入っても文字どおり置くため
+    $("name-go").textContent = nameSubmit.replace("この名前", () => "「" + unique + "」");
+    $("name-input").focus();
+    return;
+  }
   const done = namePending;
   closeName();
-  if (done) done(name);
+  if (done) done(unique);
 }
 
 $("name-go").onclick = submitName;
 $("name-close").onclick = closeName;
 $("name-input").onkeydown = e => { if (e.key === "Enter") submitName(); };
+// 提示を見て別の名前へ書き直した人が、提示された名前で確定してしまうのを防ぐ
+$("name-input").oninput = () => {
+  if (nameOffer === null) return;
+  nameOffer = null;
+  $("name-go").textContent = nameSubmit;
+  $("name-err").hidden = true;
+};
+
+// ボタンの文言は連番を提示するとき差し替える。戻せるよう、書き換わる前に控える
+const GATE_SUBMIT = $("gate-go").textContent;
+const HINT_SUBMIT = $("hint-go").textContent;
 
 // 名前が決まるまで先へ進ませない。共有リンクから初めて来たときは自分と送り手を
 // 1 枚で決める。分けて聞くと 1 回目が誰の名前なのか伝わらない
@@ -621,10 +676,12 @@ function askGate(opt){
     }
     $("gate-self").value = "";
     $("gate-err").hidden = true;
+    $("gate-go").textContent = GATE_SUBMIT;
     wrap.classList.add("gating");
     $("gate").hidden = false;
     (opt.self ? $("gate-self") : $("gate-share")).focus();
 
+    let offer = null;
     const go = () => {
       const self = opt.self ? normalizeName($("gate-self").value) : "";
       if (opt.self && !self){
@@ -633,13 +690,31 @@ function askGate(opt){
         $("gate-self").focus();
         return;
       }
+      const share = opt.share ? normalizeName($("gate-share").value) : "";
+      // 自分の名前はまだ記録になっていない。判定の母集合へ足してから衝突を見る
+      const unique = share ? resolveName(share, null, self ? [self] : []) : "";
+      if (unique !== share && offer !== unique){
+        offer = unique;
+        $("gate-err").textContent = takenNotice(share, unique);
+        $("gate-err").hidden = false;
+        $("gate-go").textContent = "「" + unique + "」で" + GATE_SUBMIT;
+        $("gate-share").focus();
+        return;
+      }
       wrap.classList.remove("gating");
       $("gate").hidden = true;
-      resolve({ self: self, share: opt.share ? normalizeName($("gate-share").value) : "" });
+      resolve({ self: self, share: unique });
     };
     $("gate-go").onclick = go;
     $("gate-self").onkeydown = $("gate-share").onkeydown =
       e => { if (e.key === "Enter") go(); };
+    // どちらの欄も母集合を変える。書き直されたら提示を捨てる
+    $("gate-self").oninput = $("gate-share").oninput = () => {
+      if (offer === null) return;
+      offer = null;
+      $("gate-go").textContent = GATE_SUBMIT;
+      $("gate-err").hidden = true;
+    };
   });
 }
 
@@ -655,8 +730,10 @@ function showHint(){
     + "」のままです。共有リンクを渡すと、相手の画面にも「" + DEFAULT_NAME + "」と出ます。";
   $("hint-input").value = "";
   $("hint-err").hidden = true;
+  $("hint-go").textContent = HINT_SUBMIT;
   $("hint").hidden = false;
   const settle = () => { db.nameAsked = true; $("hint").hidden = true; save(); };
+  let offer = null;
   const rename = () => {
     const name = normalizeName($("hint-input").value);
     if (!name){
@@ -665,15 +742,30 @@ function showHint(){
       $("hint-input").focus();
       return;
     }
+    const unique = resolveName(name, p, null);
+    if (unique !== name && offer !== unique){
+      offer = unique;
+      $("hint-err").textContent = takenNotice(name, unique);
+      $("hint-err").hidden = false;
+      $("hint-go").textContent = HINT_SUBMIT.replace("この名前", () => "「" + unique + "」");
+      $("hint-input").focus();
+      return;
+    }
     // 帯を出したあとに、対象が「名前を変更」や持ち出し前の検査で改名されうる。
     // いまも既定名のときにだけ書き換える
-    if (p.name === DEFAULT_NAME) p.name = name;
+    if (p.name === DEFAULT_NAME) p.name = unique;
     settle();
     drawTabs();
   };
   $("hint-go").onclick = rename;
   $("hint-no").onclick = settle;
   $("hint-input").onkeydown = e => { if (e.key === "Enter") rename(); };
+  $("hint-input").oninput = () => {
+    if (offer === null) return;
+    offer = null;
+    $("hint-go").textContent = HINT_SUBMIT;
+    $("hint-err").hidden = true;
+  };
 }
 
 // 記録が外へ出る瞬間だけが実害の出る場面。渡した後では取り消せないため、既定名の
@@ -683,7 +775,7 @@ function withName(opt, run){
   if (p.name !== DEFAULT_NAME) { run(); return; }
   askName({
     title: opt.title, lead: opt.lead, label: "この記録の名前",
-    value: "", submit: opt.submit,
+    value: "", self: p, submit: opt.submit,
     done: name => { p.name = name; save(); drawTabs(); run(); }
   });
 }
@@ -750,14 +842,19 @@ $("f-missing").onclick = function(){
   render();
 };
 
-$("f-rename").onclick = () => askName({
-  title: "名前を変更する",
-  lead: "この記録の名前を変えます。共有リンクを渡すと、相手の画面にはこの名前が出ます。",
-  label: "記録の名前",
-  value: cur().name,
-  submit: "この名前にする",
-  done: name => { cur().name = name; save(); drawTabs(); }
-});
+$("f-rename").onclick = () => {
+  // 開いた時点の記録に紐づける。確定までの間に表示が移っても対象は動かない
+  const p = cur();
+  askName({
+    title: "名前を変更する",
+    lead: "この記録の名前を変えます。共有リンクを渡すと、相手の画面にはこの名前が出ます。",
+    label: "記録の名前",
+    value: p.name,
+    self: p,
+    submit: "この名前にする",
+    done: name => { p.name = name; save(); drawTabs(); }
+  });
+};
 
 $("f-delete").onclick = () => {
   if (db.profiles.length === 1) { alert("最後の記録は削除できません。"); return; }
@@ -864,17 +961,20 @@ $("x-in").onclick = () => {
     : Array.isArray(data.profiles) ? data.profiles
     : data.owned ? [data] : null;
   if (!incoming || !incoming.length) { alert("記録が見つかりませんでした。"); return; }
-  let added = 0, skipped = 0;
+  let added = 0, skipped = 0, renamed = 0;
   incoming.forEach(p => {
     if (!p || typeof p.owned !== "object" || !p.owned) { skipped++; return; }
     // 読み込みは必ず新しい記録として増やす。手元の記録へは書かない
     const name = normalizeName(p.name) || "読み込み";
-    const unique = db.profiles.some(q => q.name === name) ? uniqueName(name) : name;
+    const unique = resolveName(name, null, null);
+    if (unique !== name) renamed++;
     db.profiles.push({ name: unique, owned: p.owned });
     added++;
   });
   save(); drawTabs(); tally(); render();
+  // 一度に可変件数を受けるため、ここだけは確認を挟まず件数で知らせる
   alert("記録を " + added + " 件追加しました。"
+    + (renamed ? "同じ名前があったため " + renamed + " 件に番号を付けました。" : "")
     + (skipped ? "読めなかったものが " + skipped + " 件ありました。" : ""));
 };
 
