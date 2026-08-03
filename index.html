@@ -369,9 +369,12 @@ function drawTabs(){
   add.textContent = "＋ 記録を追加";
   add.onclick = () => askName({
     title: "記録を追加する",
-    lead: "フレンドのぶんの記録を作ります。",
+    lead: "フレンドのぶんの記録を作ります。誰の記録か分かる名前を付けてください。"
+      + "共有リンクを渡すと、相手の画面にはこの名前が出ます。",
     label: "記録の名前",
-    value: "フレンド",
+    // 既定値を置くと、その名前を選んだ意識が残らないまま確定できる。空欄から
+    // 入れてもらう。placeholder も置かない（具体名を薄く示すとその語へ誘導する）
+    value: "",
     submit: "この名前で追加する",
     done: name => {
       db.profiles.push({ name: name, owned: {} });
