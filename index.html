@@ -59,7 +59,7 @@
   .hint[hidden]{display:none}
   .hint p{margin:0 0 10px}
   .hint .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .hint input{flex:1 1 150px;min-width:0;padding:8px 11px;font-size:13px}
+  .hint input{flex:1 1 150px;min-width:0;padding:8px 11px}
   .hint .err{margin:8px 0 0}
 
   .who-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:8px}
@@ -121,8 +121,10 @@
   .field label{display:block;font-family:var(--disp);font-size:11px;font-weight:600;
     letter-spacing:.1em;color:var(--fg-2);margin:0 0 6px}
   .field .note,.field .err{margin:6px 0 0}
+  /* 16px を下回ると iOS Safari がフォーカス時に画面を自動で拡大し、戻すには利用者の手動
+     操作が要る。名前は初回に必ず通る入口なので、ここだけページの基調より大きくする */
   input[type="text"]{width:100%;background:var(--ink);color:var(--fg);
-    border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;
+    border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px;
     font-family:var(--body)}
   input[type="text"]:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
   .err{font-size:12px;line-height:1.6;color:#F2919B;margin:0 0 10px}
