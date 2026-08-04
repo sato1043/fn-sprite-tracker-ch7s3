@@ -200,8 +200,10 @@
 
     .sheet .legend{display:flex;flex-wrap:wrap;gap:1.5mm 4mm;margin:0 0 2.4mm}
     .sheet .legend div{font-size:7pt;color:#333;gap:1.2mm}
+    /* 色の見本は塗りでなく枠線で描く（色は fillLegend が border-color へ置く）。
+       「背景のグラフィック」が off でも凡例の色が残り、列と変種の対応を追える */
     .sheet .legend i{width:2.4mm;height:2.4mm;border-radius:.5mm;
-      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+      border:1.4mm solid;background:transparent}
 
     .sheet-rows{columns:2;column-gap:10mm}
     /* 行が段をまたいで割れると、名前とセルが別の段に離れる */
@@ -442,11 +444,17 @@ let saveTimer = null;
 const $ = id => document.getElementById(id);
 const cur = () => db.profiles[db.active];
 
-// 凡例は画面と紙の両方に要る。作り方をここへ閉じ、置き場所は呼ぶ側が決める
-function fillLegend(box){
+// 凡例は画面と紙の両方に要る。作り方をここへ閉じ、置き場所は呼ぶ側が決める。
+// 色の見本は画面では塗り、紙では枠線で描く（ink）。「背景のグラフィック」が off だと
+// 塗りは刷られないが、枠線は前景として必ず刷られる。box-sizing が border-box なので、
+// 枠を辺の半分の太さにすると内側が潰れて塗りと同じ見えになる
+function fillLegend(box, ink){
   V.forEach(v => {
     const d = document.createElement("div");
-    d.innerHTML = '<i style="background:' + v[1] + '"></i>' + v[0];
+    const sw = document.createElement("i");
+    if (ink) sw.style.borderColor = v[1];
+    else sw.style.background = v[1];
+    d.append(sw, document.createTextNode(v[0]));
     box.appendChild(d);
   });
 }
@@ -633,7 +641,7 @@ function buildSheets(){
     sheet.className = "sheet";
     const lg = document.createElement("div");
     lg.className = "legend";
-    fillLegend(lg);
+    fillLegend(lg, true);
     const rows = document.createElement("div");
     rows.className = "sheet-rows";
     fillRows(rows, p.owned, false);
