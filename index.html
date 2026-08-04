@@ -108,7 +108,7 @@
     border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;
     font-family:ui-monospace,SFMono-Regular,monospace;resize:vertical;line-height:1.5}
   .io .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  /* 器の補足は fg-3 だと下地との比が 3.3:1 で、11px の本文には足りない（WCAG 1.4.3 は
+  /* ボックスの補足は fg-3 だと下地との比が 3.3:1 で、11px の本文には足りない（WCAG 1.4.3 は
      4.5:1）。印刷の案内はこの位置にしか無いので 1 段明るくする */
   .io p{font-size:11px;color:var(--fg-2);line-height:1.7;margin:10px 0 0}
   .io .lead{margin:0 0 10px}
@@ -123,7 +123,7 @@
   .picks label{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fg);
     padding:7px 2px;cursor:pointer}
   /* accent-color は印が付いたときの色しか変えない。color-scheme を添えないと、印の無い
-     箱だけが UA 既定の明るい見えで残り、暗い画面から浮く */
+     ボックスだけが UA 既定の明るい見えで残り、暗い画面から浮く */
   .picks input{accent-color:var(--fg);color-scheme:dark;width:16px;height:16px;
     cursor:pointer;flex:none}
   .picks small{margin-left:auto;color:var(--fg-3);font-family:var(--disp);font-size:11px;
@@ -192,7 +192,7 @@
   @page{size:297mm 210mm;margin:8mm}
 
   @media print{
-    /* 出すものを挙げる。隠す側を挙げると、画面へ器や帯が増えたとき紙へ黙って漏れる
+    /* 出すものを挙げる。隠す側を挙げると、画面へボックスや帯が増えたとき紙へ黙って漏れる
        （.gating が抱えている弱さを、こちらへ持ち込まない） */
     /* #sheets が .wrap の直接の子であることに依存する。入れ子を挟むと、この規則が
        当たらず紙が白いまま出る（何も言わずに） */
@@ -520,7 +520,7 @@ function drawTabs(){
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", i === db.active ? "true" : "false");
     b.textContent = p.name + "  " + countOf(p.owned);
-    // 名前パネルと削除の器は開いた時点の記録に紐づく。切り替えたまま確定させると、
+    // 名前パネルと削除のボックスは開いた時点の記録に紐づく。切り替えたまま確定させると、
     // 別の記録を改名したり消したりすることになるので閉じる
     b.onclick = () => {
       closeName(); closeDel();
@@ -714,7 +714,7 @@ function buildSheetsSafely(){
   }
 }
 
-// 器を通らない印刷（Ctrl+P・ブラウザのメニュー）も同じ組み立てを通す。ここで落ちても
+// ボックスを通らない印刷（Ctrl+P・ブラウザのメニュー）も同じ組み立てを通す。ここで落ちても
 // 印刷そのものは止められない（beforeprint に中止の手立てが無い）ので、帯だけ残す
 window.addEventListener("beforeprint", buildSheetsSafely);
 
@@ -790,7 +790,7 @@ function encodeName(s){
     .replace(/#/g, "%23").replace(/\+/g, "%2B");
 }
 
-// 受け取った名前はタブの見出しにも器の文面にも入る（削除の確認・改名の誘い・共有の
+// 受け取った名前はタブの見出しにもボックスの文面にも入る（削除の確認・改名の誘い・共有の
 // ゲート）。制御文字と双方向制御を落として長さを切る。改行を許すと文面を偽装できる
 function normalizeName(s){
   let out = "";
@@ -850,9 +850,9 @@ function acceptShared(shared, name){
   return unique;
 }
 
-// 器を開いた操作子を覚えておき、閉じるときに戻す。器が hidden になるとフォーカスを持つ
+// ボックスを開いた操作子を覚えておき、閉じるときに戻す。ボックスが hidden になるとフォーカスを持つ
 // 要素が描かれなくなり、HTML の focus fixup rule でフォーカスが <body> へ落ちる。次の
-// Tab が文書の先頭から始まるため、キーボードでは器を閉じるたび一覧の手前へ戻される
+// Tab が文書の先頭から始まるため、キーボードではボックスを閉じるたび一覧の手前へ戻される
 const openers = {};
 
 function markOpener(id){
@@ -863,7 +863,7 @@ function restoreOpener(id){
   const el = openers[id];
   openers[id] = null;
   if (!el || !el.isConnected) return;
-  // 器の外へ既にフォーカスが移っているなら奪わない。名前パネルはタブの切り替えと記録の
+  // ボックスの外へ既にフォーカスが移っているなら奪わない。名前パネルはタブの切り替えと記録の
   // 削除でも閉じるため、無条件に戻すと押したばかりのタブから取り上げることになる
   const now = document.activeElement;
   if (now && now !== document.body && !$(id).contains(now)) return;
@@ -872,10 +872,10 @@ function restoreOpener(id){
 
 // 名前は prompt で受けない。抑制されうるため必須にできず、1 行しか聞けないため
 // 2 つ並べられず、初期値を空にするとキャンセルと空入力が同じ結果へ潰れる。
-// 代わりに画面内の 3 つの器で受ける（進めない / 断れる / 何も起きない）。
+// 代わりに画面内の 3 つのボックスで受ける（進めない / 断れる / 何も起きない）。
 
 // 名前を 1 つ受け取るパネル。閉じたときは何も起きず、元の操作も実行しない。
-// 記録の追加・改名・持ち出し前の検査はどれも同じ形なので 1 つの器を使い回す
+// 記録の追加・改名・持ち出し前の検査はどれも同じ形なので 1 つのボックスを使い回す
 let namePending = null;
 let nameSelf = null;      // 改名のときの対象。追加では null
 let nameSubmit = "";      // 連番を提示する前のボタンの文言
@@ -1146,10 +1146,10 @@ $("f-rename").onclick = () => {
 };
 
 // 押しても効かない理由もボタン自身のラベルで返す。1 件しかないという当たり前の事実に、
-// 器を開いて閉じる操作まで強いない。戻す先は書き換わる前のラベルから取る
+// ボックスを開いて閉じる操作まで強いない。戻す先は書き換わる前のラベルから取る
 const DELETE_LABEL = $("f-delete").textContent;
 
-// 削除は取り消せないので、確認は画面内の器で受ける（ダイアログは抑制されると confirm が
+// 削除は取り消せないので、確認は画面内のボックスで受ける（ダイアログは抑制されると confirm が
 // false を返し、削除が静かに取り消される）。開いた時点の記録に紐づけ、確定までの間に
 // 表示が移っても対象は動かさない
 let delTarget = null;
@@ -1179,10 +1179,10 @@ $("del-no").onclick = closeDel;
 $("del-go").onclick = () => {
   const p = delTarget;
   closeDel();
-  // 印刷の器は開いた時点の一覧で固まる。消した記録が印付きのまま残ると、押した内容と
+  // 印刷のボックスは開いた時点の一覧で固まる。消した記録が印付きのまま残ると、押した内容と
   // 違うものを刷ることになるので閉じる（開き直せば今の一覧が出る）
   showPrint(false);
-  // 覚えた記録の現在の位置を引く。db.active は器が開いている間にも動きうる
+  // 覚えた記録の現在の位置を引く。db.active はボックスが開いている間にも動きうる
   const i = p ? db.profiles.indexOf(p) : -1;
   if (i < 0) return;
   closeName();
@@ -1203,7 +1203,7 @@ function showImport(on){
   else restoreOpener("import-box");
 }
 
-// 読み込みの結果は箱の中へ出す。押したあとも箱は開いたままなので、結果が視線の先に出る。
+// 読み込みの結果はボックスの中へ出す。押したあともボックスは開いたままなので、結果が視線の先に出る。
 // ダイアログは読み上げの流れを止めて必ず読まれるが、段落は黙って差し替わるだけなので
 // role="status" を付けて伝わる相手を減らさない
 function sayImport(msg, bad){
@@ -1216,13 +1216,13 @@ function sayImport(msg, bad){
 $("f-import").onclick = () => showImport($("import-box").hidden);
 $("x-in-close").onclick = () => showImport(false);
 
-// 印刷の器も開閉を 1 箇所で決める（読み込みの箱と同じ理由。押された状態を連れている）。
+// 印刷のボックスも開閉を 1 箇所で決める（読み込みのボックスと同じ理由。押された状態を連れている）。
 // 開くときは選択を控える。「やめる」がここへ戻す
 let pickUndo = null;
 
 function showPrint(on){
   if (on){
-    // 器は 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
+    // ボックスは 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
     closeName(); closeDel(); showImport(false);
     markOpener("print-box");
     pickUndo = printPicks;
@@ -1244,7 +1244,7 @@ function showPrint(on){
 }
 
 // 開いた時点で「いま刷ることになっている記録」に印を付ける。開いている間に記録が増減しても
-// 描き直さない ── 描き直すと選び直した内容が消える。削除の器が開いた時点の対象を覚えるのと
+// 描き直さない ── 描き直すと選び直した内容が消える。削除のボックスが開いた時点の対象を覚えるのと
 // 同じ扱いで、増えた記録は開き直せば出る
 let pickRows = [];
 
@@ -1265,16 +1265,16 @@ function drawPicks(){
     num.textContent = countOf(p.owned) + " / " + TOTAL;
     label.append(cb, name, num);
     box.appendChild(label);
-    // 添字でなく記録そのものを覚える。器を開いている間に記録が増減しても対応がずれない
+    // 添字でなく記録そのものを覚える。ボックスを開いている間に記録が増減しても対応がずれない
     pickRows.push({ p: p, cb: cb });
   });
   syncPicks();
 }
 
-// 印を触った時点で刷る対象を確定する。器の中だけに選択を溜めると、器を開いたまま Ctrl+P を
+// 印を触った時点で刷る対象を確定する。ボックスの中だけに選択を溜めると、ボックスを開いたまま Ctrl+P を
 // 押した人には前回の選択が刷られる（画面の印と紙が食い違う）。
 // 1 件も選ばれていないなら押させない。押させてからエラーで返すより短く、押せない理由は
-// 器を見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
+// ボックスを見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
 function syncPicks(){
   printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
   // disabled にすると tab 順から外れ、キーボードと読み上げにはボタンごと存在しなくなる。
@@ -1287,7 +1287,7 @@ $("f-print").onclick = () => showPrint($("print-box").hidden);
 function cancelPrint(){ printPicks = pickUndo; showPrint(false); }
 $("print-close").onclick = cancelPrint;
 
-// 器の中では Esc が取り消し、Enter が実行。名前パネルが Enter で確定するのと同じ作法で、
+// ボックスの中では Esc が取り消し、Enter が実行。名前パネルが Enter で確定するのと同じ作法で、
 // チェックボックスの上でも押せる（Space は印の切り替えに使われる）
 $("print-box").onkeydown = e => {
   if (e.key === "Escape") cancelPrint();
@@ -1297,7 +1297,7 @@ $("print-box").onkeydown = e => {
 $("print-go").onclick = () => {
   // 見た目の無効は aria に持たせてあるので、押された場合はここで止める
   if (!printPicks.length) return;
-  // 組み立てに失敗したら器を開いたまま留める。閉じてしまうと、帯だけが出て何が起きたか
+  // 組み立てに失敗したらボックスを開いたまま留める。閉じてしまうと、帯だけが出て何が起きたか
   // 分からない状態になる
   if (!buildSheetsSafely()) return;
   showPrint(false);
@@ -1360,7 +1360,7 @@ async function copyLink(btn){
 }
 
 // 出口は出来上がった表示を消すだけで、取り消す対象が無い。だから「やめる」でなく
-// 「閉じる」。開閉を関数へ寄せないのは、同期する連れの状態が無いため（読み込みの箱は
+// 「閉じる」。開閉を関数へ寄せないのは、同期する連れの状態が無いため（読み込みのボックスは
 // 「控えを読込」の押された状態を連れているので寄せてある）
 $("link-close").onclick = () => { $("link-out").hidden = true; restoreOpener("link-out"); };
 
