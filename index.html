@@ -204,6 +204,10 @@
 
     .sheet .legend{display:flex;flex-wrap:wrap;gap:1.5mm 4mm;margin:0 0 2.4mm}
     .sheet .legend div{font-size:7pt;color:#333;gap:1.2mm}
+    /* 色見本を持たない注記。凡例の続きとして同じ行へ並ぶ */
+    .sheet .legend .legend-note{color:#666}
+    .sheet-legal{font-size:6pt;color:#666;line-height:1.5;margin:2mm 0 0;
+      padding-top:1.2mm;border-top:.2mm solid #ddd}
     /* 色の見本は塗りでなく枠線で描く（色は fillLegend が border-color へ置く）。
        「背景のグラフィック」が off でも凡例の色が残り、列と変種の対応を追える */
     .sheet .legend i{width:2.4mm;height:2.4mm;border-radius:.5mm;
@@ -211,8 +215,10 @@
 
     .sheet-rows{columns:2;column-gap:10mm}
     /* 行が段をまたいで割れると、名前とセルが別の段に離れる */
+    /* 行の余白は 1 枚に収める予算そのもの。免責を載せたぶんをここで取り戻している
+       （13 行 × 上下 0.2mm で 5.2mm）。詰めすぎると罫と セルが接する */
     .sheet-rows .row{break-inside:avoid;grid-template-columns:minmax(30mm,1fr) auto;
-      gap:3mm;padding:1.2mm 0;border-bottom:.2mm solid #ccc}
+      gap:3mm;padding:1mm 0;border-bottom:.2mm solid #ccc}
     .sheet-rows .name{font-size:8.5pt;color:#000}
     .sheet-rows .name small{font-size:6.5pt;color:#777;margin-top:0}
     .sheet-rows .cells{grid-template-columns:repeat(8,10mm);gap:.8mm}
@@ -352,7 +358,7 @@
       <button class="ctl" id="print-go">印刷する</button>
       <button class="ctl" id="print-close">やめる</button>
     </div>
-    <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。</p>
+    <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。ただし文字も一緒に縮みます。2 件で約 7 割、4 件で半分になり、セルの中の変種名は読みにくくなります。</p>
   </div>
 
   <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
@@ -595,6 +601,9 @@ function render(){
   g.setAttribute("aria-busy", "false");
 }
 
+// 紙へ載せる免責は画面のフッターから読む。書き写すと、直すときに片方だけ古くなる
+const DISCLAIMER = document.querySelector("footer .legal p").textContent;
+
 // 紙の中身は状態として抱えない。抱えると、セルの押下・記録の削除・改名・絞り込みの
 // 切り替えで古びるのに画面には何も現れず、気づけないまま古い紙が出る。持つのは
 // 「選ばれた記録」だけにして、刷る直前に必ず組み立て直す
@@ -646,16 +655,41 @@ function buildSheets(){
     const lg = document.createElement("div");
     lg.className = "legend";
     fillLegend(lg, true);
+    // 紙には画面のフッターが出ない。空白の意味は表の 3 分の 1 を占めるので、凡例の続きと
+    // して言う（渡された相手はフッターを見られない）
+    const void_ = document.createElement("div");
+    void_.className = "legend-note";
+    void_.textContent = "空白＝その変種なし";
+    lg.appendChild(void_);
     const rows = document.createElement("div");
     rows.className = "sheet-rows";
     fillRows(rows, p.owned, false);
-    sheet.append(sheetHead(p), lg, rows);
+    // 紙は単独で人へ渡る。画面より免責の要る場所なのに、許可リストが footer ごと
+    // 落としていた。文言は画面から読んで二重に持たない
+    const legal = document.createElement("p");
+    legal.className = "sheet-legal";
+    legal.textContent = DISCLAIMER;
+    sheet.append(sheetHead(p), lg, rows, legal);
     box.appendChild(sheet);
   });
 }
 
-// 器を通らない印刷（Ctrl+P・ブラウザのメニュー）も同じ組み立てを通す
-window.addEventListener("beforeprint", buildSheets);
+// 印刷は失敗しても画面に跡が残らない。控えの保存・読み込み・リンクのコピーには結果の
+// 出口があるのに、ここだけ無いと白紙や欠けた紙が出た理由を知る手立てが無い。組み立てを
+// 包んで、落ちたら帯で言う（握りつぶさない）
+function buildSheetsSafely(){
+  try { buildSheets(); return true; }
+  catch (e){
+    console.warn("buildSheets failed", e);
+    warn("印刷する内容を組み立てられませんでした。記録を選び直すか、ページを開き直して"
+      + "ください。このまま印刷すると、紙が白いままか途中までになります。");
+    return false;
+  }
+}
+
+// 器を通らない印刷（Ctrl+P・ブラウザのメニュー）も同じ組み立てを通す。ここで落ちても
+// 印刷そのものは止められない（beforeprint に中止の手立てが無い）ので、帯だけ残す
+window.addEventListener("beforeprint", buildSheetsSafely);
 
 const Store = (function(){
   let kind = "memory";
@@ -1152,9 +1186,12 @@ function sayImport(msg, bad){
 $("f-import").onclick = () => showImport($("import-box").hidden);
 $("x-in-close").onclick = () => showImport(false);
 
-// 印刷の器も開閉を 1 箇所で決める（読み込みの箱と同じ理由。押された状態を連れている）
+// 印刷の器も開閉を 1 箇所で決める（読み込みの箱と同じ理由。押された状態を連れている）。
+// 開くときは選択を控える。「やめる」がここへ戻す
+let pickUndo = null;
+
 function showPrint(on){
-  if (on) { markOpener("print-box"); drawPicks(); }
+  if (on) { markOpener("print-box"); pickUndo = printPicks; drawPicks(); }
   $("print-box").hidden = !on;
   $("f-print").setAttribute("aria-pressed", on ? "true" : "false");
   if (on){
@@ -1164,10 +1201,9 @@ function showPrint(on){
   else restoreOpener("print-box");
 }
 
-// 開いた時点で「いま刷ることになっている記録」に印を付ける。器の見た目と、器を通らない
-// Ctrl+P の結果を一致させるため。開いている間に記録が増減しても描き直さない ── 描き直すと
-// 選び直した内容が消える。削除の器が開いた時点の対象を覚えるのと同じ扱いで、増えた記録は
-// 開き直せば出る
+// 開いた時点で「いま刷ることになっている記録」に印を付ける。開いている間に記録が増減しても
+// 描き直さない ── 描き直すと選び直した内容が消える。削除の器が開いた時点の対象を覚えるのと
+// 同じ扱いで、増えた記録は開き直せば出る
 let pickRows = [];
 
 function drawPicks(){
@@ -1180,7 +1216,7 @@ function drawPicks(){
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = sel.indexOf(p) >= 0;
-    cb.onchange = syncPrintGo;
+    cb.onchange = syncPicks;
     const name = document.createElement("span");
     name.textContent = p.name;
     const num = document.createElement("small");
@@ -1190,21 +1226,26 @@ function drawPicks(){
     // 添字でなく記録そのものを覚える。器を開いている間に記録が増減しても対応がずれない
     pickRows.push({ p: p, cb: cb });
   });
-  syncPrintGo();
+  syncPicks();
 }
 
+// 印を触った時点で刷る対象を確定する。器の中だけに選択を溜めると、器を開いたまま Ctrl+P を
+// 押した人には前回の選択が刷られる（画面の印と紙が食い違う）。
 // 1 件も選ばれていないなら押させない。押させてからエラーで返すより短く、押せない理由は
 // 器を見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
-function syncPrintGo(){
-  $("print-go").disabled = !pickRows.some(r => r.cb.checked);
+function syncPicks(){
+  printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
+  $("print-go").disabled = !printPicks.length;
 }
 
 $("f-print").onclick = () => showPrint($("print-box").hidden);
-$("print-close").onclick = () => showPrint(false);
+// 「やめる」は取り消す語（TASK0021）。触った印を開いた時点へ戻す
+$("print-close").onclick = () => { printPicks = pickUndo; showPrint(false); };
 
 $("print-go").onclick = () => {
-  printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
-  buildSheets();
+  // 組み立てに失敗したら器を開いたまま留める。閉じてしまうと、帯だけが出て何が起きたか
+  // 分からない状態になる
+  if (!buildSheetsSafely()) return;
   showPrint(false);
   window.print();
 };
@@ -1388,5 +1429,8 @@ $("x-in").onclick = () => {
   });
 
   drawTabs(); tally(); render(); showHint();
+  // beforeprint を持たないブラウザ（Safari 13 未満）でも Ctrl+P で白紙にならないよう、
+  // 先に組み立てておく。紙に出るのは #sheets だけなので、空だと本当に何も出ない
+  buildSheetsSafely();
 })();
 </script>
