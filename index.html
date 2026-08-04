@@ -378,6 +378,7 @@
       <button class="ctl" id="print-go">選んだ記録を刷る</button>
       <button class="ctl" id="print-close">やめる</button>
     </div>
+    <p>複数を選ぶと、選んだぶんが 1 つのまとまりとして出ます。PDF に保存すると 1 つのファイルになります。フレンドの記録を含めるときは、渡す相手にご注意ください。</p>
     <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。ただし文字も一緒に縮みます。2 件で約 7 割、4 件で半分になり、セルの中の変種名は読みにくくなります。</p>
   </div>
 
@@ -1178,6 +1179,9 @@ $("del-no").onclick = closeDel;
 $("del-go").onclick = () => {
   const p = delTarget;
   closeDel();
+  // 印刷の器は開いた時点の一覧で固まる。消した記録が印付きのまま残ると、押した内容と
+  // 違うものを刷ることになるので閉じる（開き直せば今の一覧が出る）
+  showPrint(false);
   // 覚えた記録の現在の位置を引く。db.active は器が開いている間にも動きうる
   const i = p ? db.profiles.indexOf(p) : -1;
   if (i < 0) return;
