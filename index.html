@@ -122,7 +122,10 @@
   .picks{display:flex;flex-direction:column;gap:2px;margin:0 0 4px}
   .picks label{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fg);
     padding:7px 2px;cursor:pointer}
-  .picks input{accent-color:var(--fg);width:16px;height:16px;cursor:pointer;flex:none}
+  /* accent-color は印が付いたときの色しか変えない。color-scheme を添えないと、印の無い
+     箱だけが UA 既定の明るい見えで残り、暗い画面から浮く */
+  .picks input{accent-color:var(--fg);color-scheme:dark;width:16px;height:16px;
+    cursor:pointer;flex:none}
   .picks small{margin-left:auto;color:var(--fg-3);font-family:var(--disp);font-size:11px;
     font-variant-numeric:tabular-nums}
   /* disabled でなく aria で無効を表す。disabled は tab 順から外れ、キーボードと読み上げに
@@ -184,7 +187,8 @@
   /* 用紙は実寸で書く。size に landscape キーワードを使うと、Chrome の印刷ダイアログが
      向きを「縦」のまま出し、横紙へ縦の寸法で刷る（Chromium issue 79847）。297×210mm と
      書けば紙そのものが横長になり、向きの選択に依らない。@page は印刷にしか適用されない
-     ので @media print では囲まない（囲むと解釈しない実装がある） */
+     ので @media print では囲まない（囲んでも仕様上は有効。ここでは入れ子を減らすため
+     外へ置いているだけで、囲むと壊れる実装を確かめたわけではない） */
   @page{size:297mm 210mm;margin:8mm}
 
   @media print{
@@ -366,12 +370,12 @@
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
 
-  <div class="io" id="print-box" hidden>
-    <h2>印刷する</h2>
+  <div class="io" id="print-box" role="group" aria-labelledby="print-title" hidden>
+    <h2 id="print-title">印刷する</h2>
     <p class="lead" id="print-lead"></p>
-    <div class="picks" id="print-picks"></div>
+    <div class="picks" id="print-picks" role="group" aria-label="刷る記録"></div>
     <div class="acts">
-      <button class="ctl" id="print-go">印刷する</button>
+      <button class="ctl" id="print-go">選んだ記録を刷る</button>
       <button class="ctl" id="print-close">やめる</button>
     </div>
     <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。ただし文字も一緒に縮みます。2 件で約 7 割、4 件で半分になり、セルの中の変種名は読みにくくなります。</p>
@@ -563,8 +567,11 @@ function makeRow(name, vars, key, owned, live){
   row.className = "row";
   const label = document.createElement("div");
   label.className = "name";
-  label.innerHTML = name + "<small>" + have + " / " + vars.length + "</small>";
-  const tick = label.querySelector("small");
+  // innerHTML で組まない。ここへ来る名前は今は定数（ROWS / SOLO）だが、sink を残すと
+  // 別の由来の文字列が流れ込んだときに気づけない
+  const tick = document.createElement("small");
+  tick.textContent = have + " / " + vars.length;
+  label.append(document.createTextNode(name), tick);
   const cells = document.createElement("div");
   cells.className = "cells";
   for (let i = 0; i < 8; i++){
@@ -1211,12 +1218,16 @@ let pickUndo = null;
 
 function showPrint(on){
   if (on){
+    // 器は 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
+    closeName(); closeDel(); showImport(false);
     markOpener("print-box");
     pickUndo = printPicks;
     // 絞り込みは紙にも効く。押してから気づくのでは遅いので、開いた時点で言う
-    $("print-lead").textContent = "刷る記録を選んでください。1 件につき 1 ページ、A4 横で"
-      + "刷ります。" + (missingOnly ? "「未所持のみ」が有効なので、紙も未所持の行だけに"
-      + "なります。" : "");
+    // 用紙は A4 横に「合わせてある」までしか言えない。実際に何の紙へ出るかは印刷設定と
+    // プリンタが決める
+    $("print-lead").textContent = "刷る記録を選んでください。1 件が 1 ページです。紙面は"
+      + "A4 横に合わせてあります。" + (missingOnly ? "「未所持のみ」が有効なので、紙も"
+      + "未所持の行だけになります。" : "");
     drawPicks();
   }
   $("print-box").hidden = !on;
@@ -1269,7 +1280,15 @@ function syncPicks(){
 
 $("f-print").onclick = () => showPrint($("print-box").hidden);
 // 「やめる」は取り消す語（TASK0021）。触った印を開いた時点へ戻す
-$("print-close").onclick = () => { printPicks = pickUndo; showPrint(false); };
+function cancelPrint(){ printPicks = pickUndo; showPrint(false); }
+$("print-close").onclick = cancelPrint;
+
+// 器の中では Esc が取り消し、Enter が実行。名前パネルが Enter で確定するのと同じ作法で、
+// チェックボックスの上でも押せる（Space は印の切り替えに使われる）
+$("print-box").onkeydown = e => {
+  if (e.key === "Escape") cancelPrint();
+  else if (e.key === "Enter" && printPicks.length) $("print-go").click();
+};
 
 $("print-go").onclick = () => {
   // 見た目の無効は aria に持たせてあるので、押された場合はここで止める
