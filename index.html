@@ -128,6 +128,9 @@
     cursor:pointer;flex:none}
   .picks small{margin-left:auto;color:var(--fg-3);font-family:var(--disp);font-size:11px;
     font-variant-numeric:tabular-nums}
+  /* 記録の並びと刷り方の選択を分ける細い罫 */
+  .picks + .picks{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+  .picks + .picks small{font-family:var(--body);letter-spacing:0}
   /* disabled でなく aria で無効を表す。disabled は tab 順から外れ、キーボードと読み上げに
      はボタンごと存在しなくなる */
   .ctl[aria-disabled="true"]{opacity:.45;cursor:default}
@@ -248,8 +251,11 @@
        で置いており、そちらが勝つ。ここを変えても所持済みの色は動かない */
     .sheet .cell{border:.2mm solid #ccc;color:#bbb;font-size:6.5pt;border-radius:1mm;
       background:transparent;transition:none}
-    .sheet .cell.on{border:.35mm solid #000;color:#000;
-      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .sheet .cell.on{border:.35mm solid #000;color:#000}
+    /* 塗りを強いるのは利用者が「セルの色も刷る」を選んだときだけ。exact は
+       「背景のグラフィック」を上書きするので、既定で当てるとインクを節約する意思を
+       黙って踏む。色が出なくても 3 状態は前景で分かれる */
+    #sheets.ink .cell.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
     .allset{color:#000;font-size:10pt;padding:0}
   }
@@ -374,6 +380,13 @@
     <h2 id="print-title">印刷する</h2>
     <p class="lead" id="print-lead"></p>
     <div class="picks" id="print-picks" role="group" aria-label="刷る記録"></div>
+    <div class="picks">
+      <label>
+        <input type="checkbox" id="print-ink" checked>
+        <span>セルの色も刷る</span>
+        <small>外すとブラウザの設定に従う</small>
+      </label>
+    </div>
     <div class="acts">
       <button class="ctl" id="print-go">選んだ記録を刷る</button>
       <button class="ctl" id="print-close">やめる</button>
@@ -523,7 +536,10 @@ function drawTabs(){
     // 名前パネルと削除のボックスは開いた時点の記録に紐づく。切り替えたまま確定させると、
     // 別の記録を改名したり消したりすることになるので閉じる
     b.onclick = () => {
-      closeName(); closeDel();
+      closeName(); closeDel(); showPrint(false);
+      // 刷る対象も表示中へ戻す。絞り込みを「画面に従う」と裁定した以上、記録の選択だけ
+      // 画面から外れていると、同じ「見えているものが刷られる」の中で扱いが割れる
+      printPicks = null;
       db.active = i; save(); drawTabs(); tally(); render();
     };
     w.appendChild(b);
@@ -666,6 +682,8 @@ function sheetHead(p){
 
 function buildSheets(){
   const box = $("sheets");
+  // 塗りを強いるかは利用者が決める。Ctrl+P でもここを通るので、選択は紙へ届く
+  box.className = $("print-ink").checked ? "ink" : "";
   box.innerHTML = "";
   const list = picked();
   if (!list.length){
