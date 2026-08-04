@@ -108,7 +108,9 @@
     border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;
     font-family:ui-monospace,SFMono-Regular,monospace;resize:vertical;line-height:1.5}
   .io .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  .io p{font-size:11px;color:var(--fg-3);line-height:1.7;margin:10px 0 0}
+  /* 器の補足は fg-3 だと下地との比が 3.3:1 で、11px の本文には足りない（WCAG 1.4.3 は
+     4.5:1）。印刷の案内はこの位置にしか無いので 1 段明るくする */
+  .io p{font-size:11px;color:var(--fg-2);line-height:1.7;margin:10px 0 0}
   .io .lead{margin:0 0 10px}
   /* 押した結果はこの 1 行に出す。成否で色だけを変え、場所は変えない
      （場所を分けると、次に押したとき前の結果が別の場所に残る） */
@@ -123,8 +125,10 @@
   .picks input{accent-color:var(--fg);width:16px;height:16px;cursor:pointer;flex:none}
   .picks small{margin-left:auto;color:var(--fg-3);font-family:var(--disp);font-size:11px;
     font-variant-numeric:tabular-nums}
-  .ctl:disabled{opacity:.4;cursor:default}
-  .ctl:disabled:hover{color:var(--fg-2);border-color:var(--line)}
+  /* disabled でなく aria で無効を表す。disabled は tab 順から外れ、キーボードと読み上げに
+     はボタンごと存在しなくなる */
+  .ctl[aria-disabled="true"]{opacity:.45;cursor:default}
+  .ctl[aria-disabled="true"]:hover{color:var(--fg-2);border-color:var(--line)}
 
   .field{margin:0 0 14px}
   .field[hidden]{display:none}
@@ -186,6 +190,8 @@
   @media print{
     /* 出すものを挙げる。隠す側を挙げると、画面へ器や帯が増えたとき紙へ黙って漏れる
        （.gating が抱えている弱さを、こちらへ持ち込まない） */
+    /* #sheets が .wrap の直接の子であることに依存する。入れ子を挟むと、この規則が
+       当たらず紙が白いまま出る（何も言わずに） */
     .wrap > *{display:none}
     .wrap > #sheets{display:block}
 
@@ -213,21 +219,29 @@
     .sheet .legend i{width:2.4mm;height:2.4mm;border-radius:.5mm;
       border:1.4mm solid;background:transparent}
 
-    .sheet-rows{columns:2;column-gap:10mm}
+    /* 段数を決め打たず、1 段の最小幅で書く。紙が広ければ 2 段、狭ければ 1 段へ自動で
+       落ちる（119mm × 2 + 段間 10mm = 248mm が 2 段の下限）。@page{size} を解さない実装
+       では紙が A4 縦のまま幅 194mm になり、2 段では右が切れる ── そこを段数の指定と
+       メディアクエリで書くと、印刷時のクエリが何を指すかに依存してしまう */
+    .sheet-rows{column-width:119mm;column-gap:10mm}
     /* 行が段をまたいで割れると、名前とセルが別の段に離れる */
     /* 行の余白は 1 枚に収める予算そのもの。免責を載せたぶんをここで取り戻している
        （13 行 × 上下 0.2mm で 5.2mm）。詰めすぎると罫と セルが接する */
     .sheet-rows .row{break-inside:avoid;grid-template-columns:minmax(30mm,1fr) auto;
-      gap:3mm;padding:1mm 0;border-bottom:.2mm solid #ccc}
+      gap:3mm;padding:1mm 0;border-bottom:.2mm solid #aaa}
     .sheet-rows .name{font-size:8.5pt;color:#000}
     .sheet-rows .name small{font-size:6.5pt;color:#777;margin-top:0}
+    /* ここで決めるのは幅だけ。高さは画面用の基底（.cell の aspect-ratio:1）が決めており、
+       1 行 12.2mm という紙の予算はその上に乗っている。基底を触ると紙の収まりが動く */
     .sheet-rows .cells{grid-template-columns:repeat(8,10mm);gap:.8mm}
     /* 見出しだけが段の末尾に残らないようにする */
     .sheet-rows .sect{break-after:avoid;font-size:7pt;color:#555;
       margin:1.8mm 0 1mm;padding-top:1.4mm;border-top:.2mm solid #999}
 
     /* 3 状態を前景で分ける。Chrome の「背景のグラフィック」は既定が off で、塗りだけに
-       頼ると紙が無情報になる（存在しない組み合わせは .cell.void の visibility:hidden） */
+       頼ると紙が無情報になる（存在しない組み合わせは .cell.void の visibility:hidden）。
+       この background が効くのは未所持だけ ── 所持済みの塗りは paintCell が inline style
+       で置いており、そちらが勝つ。ここを変えても所持済みの色は動かない */
     .sheet .cell{border:.2mm solid #ccc;color:#bbb;font-size:6.5pt;border-radius:1mm;
       background:transparent;transition:none}
     .sheet .cell.on{border:.35mm solid #000;color:#000;
@@ -235,6 +249,7 @@
 
     .allset{color:#000;font-size:10pt;padding:0}
   }
+
 </style>
 
 <div class="wrap">
@@ -256,6 +271,7 @@
       <li>「＋ 追加」でフレンドのぶんを作れます。「－ 削除」で消せます。</li>
       <li>記録の名前は共有リンクにも入り、渡した相手の画面に出ます。「名前を変更」でいつでも変えられます。</li>
       <li>「共有リンクをコピー」でリンクを、「控えを保存」でファイルの控えを作れます。控えは「控えを読込」から戻せます。</li>
+      <li>「印刷」で刷る記録を選べます。1 件が A4 横 1 枚です。「未所持のみ」は紙にも効きます。</li>
       <li>共有リンクを渡すと、相手の画面にその記録がタブとして読み込まれます。</li>
       <li>記録は自動で保存されます。右端の小さな文字が、いまの保存先です。</li>
       <li>この案内を畳むと、次からは閉じた状態で開きます。</li>
@@ -352,7 +368,7 @@
 
   <div class="io" id="print-box" hidden>
     <h2>印刷する</h2>
-    <p class="lead">刷る記録を選んでください。1 件につき 1 ページ、A4 横で刷ります。</p>
+    <p class="lead" id="print-lead"></p>
     <div class="picks" id="print-picks"></div>
     <div class="acts">
       <button class="ctl" id="print-go">印刷する</button>
@@ -409,6 +425,9 @@ const V = [
   ["Gem","var(--v-gem)"],["Quack","var(--v-quack)"]
 ];
 const A=0,G=1,M=2,X=3,H=4,C=5,E=6,Q=7;
+// 行を足すのは末尾だけ（owned のキーと SLOTS の順序が動くため）。**紙は追従しない** ──
+// 今の 25 行で A4 横 1 枚の余裕は 10.8mm しかなく、2 行増やすと溢れる。測り方は README の
+// 「シーズン更新の手引き」を参照
 const ROWS = [
   ["バットマン",[A,G,M,X,H,C]],
   ["水",[A,G,M,X,H,Q]],
@@ -1191,7 +1210,15 @@ $("x-in-close").onclick = () => showImport(false);
 let pickUndo = null;
 
 function showPrint(on){
-  if (on) { markOpener("print-box"); pickUndo = printPicks; drawPicks(); }
+  if (on){
+    markOpener("print-box");
+    pickUndo = printPicks;
+    // 絞り込みは紙にも効く。押してから気づくのでは遅いので、開いた時点で言う
+    $("print-lead").textContent = "刷る記録を選んでください。1 件につき 1 ページ、A4 横で"
+      + "刷ります。" + (missingOnly ? "「未所持のみ」が有効なので、紙も未所持の行だけに"
+      + "なります。" : "");
+    drawPicks();
+  }
   $("print-box").hidden = !on;
   $("f-print").setAttribute("aria-pressed", on ? "true" : "false");
   if (on){
@@ -1235,7 +1262,9 @@ function drawPicks(){
 // 器を見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
 function syncPicks(){
   printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
-  $("print-go").disabled = !printPicks.length;
+  // disabled にすると tab 順から外れ、キーボードと読み上げにはボタンごと存在しなくなる。
+  // 焦点は当たるままにして、意味の側だけを無効にする（押されても何も起きない）
+  $("print-go").setAttribute("aria-disabled", printPicks.length ? "false" : "true");
 }
 
 $("f-print").onclick = () => showPrint($("print-box").hidden);
@@ -1243,6 +1272,8 @@ $("f-print").onclick = () => showPrint($("print-box").hidden);
 $("print-close").onclick = () => { printPicks = pickUndo; showPrint(false); };
 
 $("print-go").onclick = () => {
+  // 見た目の無効は aria に持たせてあるので、押された場合はここで止める
+  if (!printPicks.length) return;
   // 組み立てに失敗したら器を開いたまま留める。閉じてしまうと、帯だけが出て何が起きたか
   // 分からない状態になる
   if (!buildSheetsSafely()) return;
