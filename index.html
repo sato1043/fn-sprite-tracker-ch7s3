@@ -116,6 +116,16 @@
   .io .said.bad{color:#F2919B}
   #link-text{height:64px}
 
+  /* 刷る記録の選び。行全体を押せる面にする（枠が小さいチェックボックスだけを狙わせない） */
+  .picks{display:flex;flex-direction:column;gap:2px;margin:0 0 4px}
+  .picks label{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fg);
+    padding:7px 2px;cursor:pointer}
+  .picks input{accent-color:var(--fg);width:16px;height:16px;cursor:pointer;flex:none}
+  .picks small{margin-left:auto;color:var(--fg-3);font-family:var(--disp);font-size:11px;
+    font-variant-numeric:tabular-nums}
+  .ctl:disabled{opacity:.4;cursor:default}
+  .ctl:disabled:hover{color:var(--fg-2);border-color:var(--line)}
+
   .field{margin:0 0 14px}
   .field[hidden]{display:none}
   .field label{display:block;font-family:var(--disp);font-size:11px;font-weight:600;
@@ -155,11 +165,64 @@
 
   .sect{font-family:var(--disp);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
     color:var(--fg-3);margin:30px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+  .allset{color:var(--fg-2);font-size:13px;padding:24px 0}
+  /* 紙のためだけの領域。画面には一切出さない（印刷の規則は末尾の @media print） */
+  #sheets{display:none}
   footer{margin-top:36px;font-size:11px;color:var(--fg-3);line-height:1.8}
   footer .legal{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);
     font-size:10.5px;line-height:1.75}
   footer .legal p{margin:0 0 8px}
   footer .legal .copy{margin:14px 0 0;font-family:var(--disp);letter-spacing:.06em}
+
+  /* 紙。1 記録が 1 枚に収まるよう、寸法は高さから決めてある（A4 横の余白 8mm を引いた
+     194mm から見出しと凡例の 15mm を除き、残り 179mm を 13 行で割る）。行が増えると
+     溢れる。README のシーズン更新の手引きを参照 */
+  @media print{
+    @page{size:A4 landscape;margin:8mm}
+
+    /* 出すものを挙げる。隠す側を挙げると、画面へ器や帯が増えたとき紙へ黙って漏れる
+       （.gating が抱えている弱さを、こちらへ持ち込まない） */
+    .wrap > *{display:none}
+    .wrap > #sheets{display:block}
+
+    html,body{background:#fff;color:#000}
+    .wrap{max-width:none;margin:0;padding:0}
+
+    .sheet{break-after:page}
+    /* 末尾に空ページを作らない */
+    .sheet:last-child{break-after:auto}
+
+    .sheet-head{display:flex;align-items:baseline;gap:3mm;
+      border-bottom:.3mm solid #000;padding-bottom:1.6mm;margin-bottom:2.4mm}
+    .sheet-head b{font-family:var(--disp);font-size:15pt;font-weight:800;letter-spacing:-.01em}
+    .sheet-num{font-family:var(--disp);font-size:10pt;font-variant-numeric:tabular-nums}
+    .sheet-meta{margin-left:auto;font-size:7.5pt;color:#555}
+
+    .sheet .legend{display:flex;flex-wrap:wrap;gap:1.5mm 4mm;margin:0 0 2.4mm}
+    .sheet .legend div{font-size:7pt;color:#333;gap:1.2mm}
+    .sheet .legend i{width:2.4mm;height:2.4mm;border-radius:.5mm;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+    .sheet-rows{columns:2;column-gap:10mm}
+    /* 行が段をまたいで割れると、名前とセルが別の段に離れる */
+    .sheet-rows .row{break-inside:avoid;grid-template-columns:minmax(30mm,1fr) auto;
+      gap:3mm;padding:1.2mm 0;border-bottom:.2mm solid #ccc}
+    .sheet-rows .name{font-size:8.5pt;color:#000}
+    .sheet-rows .name small{font-size:6.5pt;color:#777;margin-top:0}
+    .sheet-rows .cells{grid-template-columns:repeat(8,10mm);gap:.8mm}
+    /* 見出しだけが段の末尾に残らないようにする */
+    .sheet-rows .sect{break-after:avoid;font-size:7pt;color:#555;
+      margin:1.8mm 0 1mm;padding-top:1.4mm;border-top:.2mm solid #999}
+
+    /* 3 状態を前景で分ける。Chrome の「背景のグラフィック」は既定が off で、塗りだけに
+       頼ると紙が無情報になる（存在しない組み合わせは .cell.void の visibility:hidden） */
+    .sheet .cell{border:.2mm solid #ccc;color:#bbb;font-size:6.5pt;border-radius:1mm;
+      background:transparent;transition:none}
+    .sheet .cell.on{border:.35mm solid #000;color:#000;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+    .allset{color:#000;font-size:10pt;padding:0}
+  }
 </style>
 
 <div class="wrap">
@@ -228,6 +291,7 @@
     <button class="act" id="f-delete">－ 削除</button>
     <button class="act" id="f-rename">名前を変更</button>
     <button class="act" id="x-file">控えを保存</button>
+    <button class="act" id="f-print" aria-pressed="false">印刷</button>
     <button class="act" id="f-import" aria-pressed="false">控えを読込</button>
     <span class="status" id="status">読み込み中…</span>
   </div>
@@ -274,6 +338,17 @@
     <p>読み込んだ内容は、いつも新しい記録として増えます。同じ名前の記録があるときは番号が付きます。手元の記録が書き換わることはありません。</p>
   </div>
 
+  <div class="io" id="print-box" hidden>
+    <h2>印刷する</h2>
+    <p class="lead">刷る記録を選んでください。1 件につき 1 ページ、A4 横で刷ります。</p>
+    <div class="picks" id="print-picks"></div>
+    <div class="acts">
+      <button class="ctl" id="print-go">印刷する</button>
+      <button class="ctl" id="print-close">やめる</button>
+    </div>
+    <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。</p>
+  </div>
+
   <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
   <div class="meter"><i id="meter"></i></div>
 
@@ -284,6 +359,9 @@
   </div>
 
   <div id="grid" aria-busy="true"></div>
+
+  <!-- 紙だけに出る。中身は印刷の直前に組み立て直す（画面では常に空でよい） -->
+  <div id="sheets" aria-hidden="true"></div>
 
   <footer>
     セルの色は変種を示します。空白は、そのスプライトに該当する変種が存在しないことを意味します。<br>
@@ -364,11 +442,16 @@ let saveTimer = null;
 const $ = id => document.getElementById(id);
 const cur = () => db.profiles[db.active];
 
-V.forEach(v => {
-  const d = document.createElement("div");
-  d.innerHTML = '<i style="background:' + v[1] + '"></i>' + v[0];
-  $("legend").appendChild(d);
-});
+// 凡例は画面と紙の両方に要る。作り方をここへ閉じ、置き場所は呼ぶ側が決める
+function fillLegend(box){
+  V.forEach(v => {
+    const d = document.createElement("div");
+    d.innerHTML = '<i style="background:' + v[1] + '"></i>' + v[0];
+    box.appendChild(d);
+  });
+}
+
+fillLegend($("legend"));
 
 // 総数は ROWS / SOLO から描く。行を末尾に足すだけで表示が追従する。
 // HTML 側の数字は JS が動かないときの代替として残してある
@@ -434,8 +517,9 @@ function focusCell(k){
   if (el) el.focus();
 }
 
-function makeRow(name, vars, key){
-  const owned = cur().owned;
+// owned を受け取るのは、紙が表示中とは別の記録を描くため。live が false のセルは
+// 押せない（紙は読むものなので配線しない）
+function makeRow(name, vars, key, owned, live){
   const have = vars.filter(v => owned[key + ":" + v]).length;
   if (missingOnly && have === vars.length) return null;
   const row = document.createElement("div");
@@ -455,7 +539,7 @@ function makeRow(name, vars, key){
       b.textContent = V[i][0].slice(0,2);
       b.setAttribute("aria-label", name + " " + V[i][0]);
       paintCell(b, owned, k, i);
-      b.onclick = () => {
+      if (live) b.onclick = () => {
         owned[k] = !owned[k];
         tally(); drawTabs(); save();
         // 揃った行は未所持のみで消えるため、そのときだけ作り直して同じセルへ戻す。
@@ -473,20 +557,93 @@ function makeRow(name, vars, key){
   return row;
 }
 
-function render(){
-  const g = $("grid");
-  g.innerHTML = "";
-  ROWS.forEach((r, i) => { const el = makeRow(r[0], r[1], "r" + i); if (el) g.appendChild(el); });
+// 一覧の中身。画面と紙で同じ並びを使う。絞り込み（missingOnly）はどちらにも同じに
+// 効く ── 見えているものが刷られる
+function fillRows(box, owned, live){
+  ROWS.forEach((r, i) => { const el = makeRow(r[0], r[1], "r" + i, owned, live); if (el) box.appendChild(el); });
   const h = document.createElement("p");
   h.className = "sect";
   h.textContent = "単体スプライト（変種なし）";
   const solo = document.createDocumentFragment();
   let any = false;
-  SOLO.forEach((r, i) => { const el = makeRow(r[0], r[1], "s" + i); if (el) { any = true; solo.appendChild(el); } });
-  if (any) { g.appendChild(h); g.appendChild(solo); }
-  if (!g.children.length) g.innerHTML = '<p style="color:var(--fg-2);font-size:13px;padding:24px 0">すべて集まっています。</p>';
+  SOLO.forEach((r, i) => { const el = makeRow(r[0], r[1], "s" + i, owned, live); if (el) { any = true; solo.appendChild(el); } });
+  if (any) { box.appendChild(h); box.appendChild(solo); }
+  if (!box.children.length){
+    const p = document.createElement("p");
+    p.className = "allset";
+    p.textContent = "すべて集まっています。";
+    box.appendChild(p);
+  }
+}
+
+function render(){
+  const g = $("grid");
+  g.innerHTML = "";
+  fillRows(g, cur().owned, true);
   g.setAttribute("aria-busy", "false");
 }
+
+// 紙の中身は状態として抱えない。抱えると、セルの押下・記録の削除・改名・絞り込みの
+// 切り替えで古びるのに画面には何も現れず、気づけないまま古い紙が出る。持つのは
+// 「選ばれた記録」だけにして、刷る直前に必ず組み立て直す
+let printPicks = null;   // null は「表示中の 1 件」
+
+// 選ばれた記録は後から消えうる。残っているものだけを返し、1 件も残らなければ表示中へ
+// 戻す。表示中も居ない（記録が 0 件）なら空を返す
+function picked(){
+  const live = (printPicks || []).filter(p => db.profiles.indexOf(p) >= 0);
+  if (live.length) return live;
+  const p = cur();
+  return p ? [p] : [];
+}
+
+function sheetHead(p){
+  const n = countOf(p.owned);
+  const head = document.createElement("div");
+  head.className = "sheet-head";
+  const who = document.createElement("b");
+  who.textContent = p.name;
+  const num = document.createElement("span");
+  num.className = "sheet-num";
+  num.textContent = n + " / " + TOTAL + " 所持 · " + Math.round(n / TOTAL * 100) + "%";
+  const meta = document.createElement("span");
+  meta.className = "sheet-meta";
+  // 何の記録かは控えのファイル名と同じ語で名乗る（シーズン表記を持つ定数を増やさない）。
+  // 絞り込み中はその旨も出す ── 行が減る理由が紙に無いと、欠けた表として読まれる
+  meta.textContent = FILE_PREFIX + " · " + stamp("-")
+    + (missingOnly ? " · 未所持のみ" : "");
+  head.append(who, num, meta);
+  return head;
+}
+
+function buildSheets(){
+  const box = $("sheets");
+  box.innerHTML = "";
+  const list = picked();
+  if (!list.length){
+    // 記録が 1 件も無い。操作の段は隠れていても Ctrl+P は隠せないので、ここへ来る
+    const p = document.createElement("p");
+    p.className = "allset";
+    p.textContent = "記録がありません。";
+    box.appendChild(p);
+    return;
+  }
+  list.forEach(p => {
+    const sheet = document.createElement("section");
+    sheet.className = "sheet";
+    const lg = document.createElement("div");
+    lg.className = "legend";
+    fillLegend(lg);
+    const rows = document.createElement("div");
+    rows.className = "sheet-rows";
+    fillRows(rows, p.owned, false);
+    sheet.append(sheetHead(p), lg, rows);
+    box.appendChild(sheet);
+  });
+}
+
+// 器を通らない印刷（Ctrl+P・ブラウザのメニュー）も同じ組み立てを通す
+window.addEventListener("beforeprint", buildSheets);
 
 const Store = (function(){
   let kind = "memory";
@@ -983,6 +1140,63 @@ function sayImport(msg, bad){
 $("f-import").onclick = () => showImport($("import-box").hidden);
 $("x-in-close").onclick = () => showImport(false);
 
+// 印刷の器も開閉を 1 箇所で決める（読み込みの箱と同じ理由。押された状態を連れている）
+function showPrint(on){
+  if (on) { markOpener("print-box"); drawPicks(); }
+  $("print-box").hidden = !on;
+  $("f-print").setAttribute("aria-pressed", on ? "true" : "false");
+  if (on){
+    const first = $("print-picks").querySelector("input");
+    if (first) first.focus();
+  }
+  else restoreOpener("print-box");
+}
+
+// 開いた時点で「いま刷ることになっている記録」に印を付ける。器の見た目と、器を通らない
+// Ctrl+P の結果を一致させるため。開いている間に記録が増減しても描き直さない ── 描き直すと
+// 選び直した内容が消える。削除の器が開いた時点の対象を覚えるのと同じ扱いで、増えた記録は
+// 開き直せば出る
+let pickRows = [];
+
+function drawPicks(){
+  const box = $("print-picks");
+  const sel = picked();
+  box.innerHTML = "";
+  pickRows = [];
+  db.profiles.forEach(p => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = sel.indexOf(p) >= 0;
+    cb.onchange = syncPrintGo;
+    const name = document.createElement("span");
+    name.textContent = p.name;
+    const num = document.createElement("small");
+    num.textContent = countOf(p.owned) + " / " + TOTAL;
+    label.append(cb, name, num);
+    box.appendChild(label);
+    // 添字でなく記録そのものを覚える。器を開いている間に記録が増減しても対応がずれない
+    pickRows.push({ p: p, cb: cb });
+  });
+  syncPrintGo();
+}
+
+// 1 件も選ばれていないなら押させない。押させてからエラーで返すより短く、押せない理由は
+// 器を見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
+function syncPrintGo(){
+  $("print-go").disabled = !pickRows.some(r => r.cb.checked);
+}
+
+$("f-print").onclick = () => showPrint($("print-box").hidden);
+$("print-close").onclick = () => showPrint(false);
+
+$("print-go").onclick = () => {
+  printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
+  buildSheets();
+  showPrint(false);
+  window.print();
+};
+
 function exportJson(p){
   return JSON.stringify({
     app: TAG, version: 2, exported: new Date().toISOString(),
@@ -1001,9 +1215,10 @@ function fileSafe(s){
   return out || "記録";
 }
 
-function stamp(){
-  const d = new Date(), p = n => (n < 10 ? "0" : "") + n;
-  return "" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+// 区切りはファイル名では空、読ませる紙の上では "-"。日付の組み立てを二重に持たない
+function stamp(sep){
+  const d = new Date(), p = n => (n < 10 ? "0" : "") + n, s = sep || "";
+  return "" + d.getFullYear() + s + p(d.getMonth() + 1) + s + p(d.getDate());
 }
 
 function downloadName(p){
