@@ -192,12 +192,10 @@
     border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;
     font-family:var(--body);color-scheme:dark}
   .side-pick select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
-  /* 名前は外側・矢印は内側へ。2 列が鏡像になり、矢印が境目を向く（紙も同じ形） */
+  /* 所持数は外側・矢印は内側へ。2 列が鏡像になり、矢印が境目を向く（紙も同じ形）。
+     名前はプルダウンに出るのでここには置かない */
   .side-head{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;min-height:26px;
     padding-bottom:8px;border-bottom:1px solid var(--line);justify-content:space-between}
-  .side-who{display:flex;align-items:baseline;gap:8px;min-width:0}
-  .side-head b{font-family:var(--disp);font-size:15px;font-weight:800;letter-spacing:-.01em;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .side-head em{font-style:normal;font-family:var(--disp);font-size:12px;flex:none;
     color:var(--fg-2);font-variant-numeric:tabular-nums}
   /* 渡せる数は矢印の向きとセットで意味を持つ。折り返すと向きが読めなくなる */
@@ -224,9 +222,8 @@
     #trade .name small{display:none}
     #trade .name{font-size:12px}
     #trade .cells{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}
-    /* 名前はプルダウンに出ているので重ねない。残る 2 つは縦へ分けて折り返しを防ぐ */
+    /* 2 つを縦へ分けて折り返しを防ぐ */
     .side-head{flex-direction:column;align-items:flex-start;gap:2px}
-    .side-head b{display:none}
     /* 渡せる数を上の段へ。この画面で先に読みたいのはそちら */
     .side-give{order:-1}
     /* 右の列は外側へ寄せる。広い画面と同じ鏡像になり、矢印が境目を向く */
@@ -1622,22 +1619,18 @@ function drawTrade(){
       return;
     }
     // 見出しは 2 列の鏡像にする。矢印が境目を向くので、どちらからどちらへ渡すのかが
-    // 名前を読まずに分かる。名前は外側、矢印は内側（紙も同じ形）
+    // 名前を読まずに分かる。名前はプルダウンに出ているので見出しへ重ねない
+    // （紙にはプルダウンが無いので、そちらの見出しには名前を出す）
     const left = t[0] === "left";
-    const name = document.createElement("b");
-    name.textContent = self.name;
     const tot = document.createElement("em");
     tot.textContent = countOf(self.owned) + " / " + TOTAL;
-    const who = document.createElement("span");
-    who.className = "side-who";
-    if (left) who.append(name, tot); else who.append(tot, name);
     if (peer){
       const n = SLOTS.filter(k => self.owned[k] && !peer.owned[k]).length;
       const arrow = document.createElement("span");
       arrow.className = "side-give";
       arrow.textContent = left ? ("可能 " + n + " →") : ("← " + n + " 可能");
-      if (left) head.append(who, arrow); else head.append(arrow, who);
-    } else head.appendChild(who);
+      if (left) head.append(tot, arrow); else head.append(arrow, tot);
+    } else head.appendChild(tot);
     // 絞り込みは掛けない。まるごと並べて見比べる画面である
     const keep = missingOnly;
     missingOnly = false;
