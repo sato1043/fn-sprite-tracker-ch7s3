@@ -1,6 +1,6 @@
 ---
 task: TASK0003
-status: in-progress
+status: frozen
 features: []
 requirements: []
 depends-on:
