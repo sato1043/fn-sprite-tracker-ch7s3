@@ -192,12 +192,16 @@
     border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;
     font-family:var(--body);color-scheme:dark}
   .side-pick select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+  /* 名前は外側・矢印は内側へ。2 列が鏡像になり、矢印が境目を向く（紙も同じ形） */
   .side-head{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;min-height:26px;
-    padding-bottom:8px;border-bottom:1px solid var(--line)}
-  .side-head b{font-family:var(--disp);font-size:15px;font-weight:800;letter-spacing:-.01em}
-  .side-head span{font-size:12px;color:var(--fg-2)}
-  .side-head em{margin-left:auto;font-style:normal;font-family:var(--disp);font-size:12px;
+    padding-bottom:8px;border-bottom:1px solid var(--line);justify-content:space-between}
+  .side-who{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .side-head b{font-family:var(--disp);font-size:15px;font-weight:800;letter-spacing:-.01em;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side-head em{font-style:normal;font-family:var(--disp);font-size:12px;flex:none;
     color:var(--fg-2);font-variant-numeric:tabular-nums}
+  /* 渡せる数は矢印の向きとセットで意味を持つ。折り返すと向きが読めなくなる */
+  .side-give{font-size:12px;color:var(--fg-2);white-space:nowrap;flex:none}
   .side-empty{color:var(--fg-3);font-size:13px;padding:24px 0}
 
   /* 名前の列は最長の名前（「ゼロポイント」= 78px）に合わせた実測値。max-content には
@@ -223,7 +227,10 @@
     /* 名前はプルダウンに出ているので重ねない。残る 2 つは縦へ分けて折り返しを防ぐ */
     .side-head{flex-direction:column;align-items:flex-start;gap:2px}
     .side-head b{display:none}
-    .side-head em{margin-left:0}
+    /* 渡せる数を上の段へ。この画面で先に読みたいのはそちら */
+    .side-give{order:-1}
+    /* 右の列は外側へ寄せる。広い画面と同じ鏡像になり、矢印が境目を向く */
+    .side:last-child .side-head{align-items:flex-end}
   }
   /* 502px でセルが 26.5px（「基本」の描画幅）を下回る。残すと 2 行に折れて正方形が
      崩れ、行が 1.4 倍に伸びる。変種は列の位置と色で読む（凡例は画面に残る） */
@@ -329,13 +336,15 @@
     /* 194mm を 2 列へ割ると各 94mm。名前 22mm + 間 2mm を引いた 70mm に、
        8mm のセル 8 個と間 0.5mm × 7（計 67.5mm）が収まる */
     .trade-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+    /* 名前は外側・矢印は内側へ。2 列が鏡像になり、矢印が境目を向く */
     .trade-col-head{display:flex;align-items:baseline;gap:2mm;margin:0 0 1.5mm;
-      padding-bottom:1mm;border-bottom:.3mm solid #000}
+      padding-bottom:1mm;border-bottom:.3mm solid #000;justify-content:space-between}
+    .trade-col-who{display:flex;align-items:baseline;gap:2mm}
     .trade-col-head b{font-family:var(--disp);font-size:9pt;font-weight:800}
     .trade-col-tally{font-family:var(--disp);font-size:7pt;color:#555;
       font-variant-numeric:tabular-nums}
-    /* 誰へ渡せるかは太枠の意味そのもの。右端に置いて列の見出しで完結させる */
-    .trade-col-give{margin-left:auto;font-size:7.5pt;font-weight:700;color:#000}
+    /* 渡せる数は太枠の意味そのもの。折り返すと向きが読めなくなるので 1 行に保つ */
+    .trade-col-give{font-size:7.5pt;font-weight:700;color:#000;white-space:nowrap}
     /* 行の余白は 1 枚に収める予算そのもの。凡例が 2 行になったぶんをここで取り戻して
        いる（25 行 × 上下 .1mm）。詰めすぎると罫とセルが接する */
     .trade-cols .row{grid-template-columns:22mm auto;gap:2mm;padding:.5mm 0;
@@ -855,23 +864,27 @@ function buildTradeSheet(box){
 
   const cols = document.createElement("div");
   cols.className = "trade-cols";
-  [[s[0], s[1]], [s[1], s[0]]].forEach(t => {
+  [[s[0], s[1]], [s[1], s[0]]].forEach((t, i) => {
+    const left = i === 0;
     const col = document.createElement("div");
     col.className = "trade-col";
     const name = document.createElement("p");
     name.className = "trade-col-head";
-    // 誰から誰へ渡せるのかを列ごとに書く。「相手」が列で入れ替わるため、
-    // 見出しに名前を出さないと太枠の意味が読み手に決められない
+    // 見出しは 2 列の鏡像にする。矢印が境目を向くので、どちらからどちらへ渡すのかが
+    // 名前を読まずに分かる。名前は外側、矢印は内側
     const n = SLOTS.filter(k => t[0].owned[k] && !t[1].owned[k]).length;
     const owner = document.createElement("b");
     owner.textContent = t[0].name;
     const tally = document.createElement("span");
     tally.className = "trade-col-tally";
     tally.textContent = countOf(t[0].owned) + " / " + TOTAL;
+    const who = document.createElement("span");
+    who.className = "trade-col-who";
+    if (left) who.append(owner, tally); else who.append(tally, owner);
     const arrow = document.createElement("span");
     arrow.className = "trade-col-give";
-    arrow.textContent = "→ " + t[1].name + " へ渡せる " + n;
-    name.append(owner, tally, arrow);
+    arrow.textContent = left ? ("可能 " + n + " →") : ("← " + n + " 可能");
+    if (left) name.append(who, arrow); else name.append(arrow, who);
     const rows = document.createElement("div");
     // 絞り込みは掛けない。画面の比べる一覧と同じものが紙に出る
     const keep = missingOnly;
@@ -1608,18 +1621,23 @@ function drawTrade(){
       body.appendChild(p);
       return;
     }
-    const who = document.createElement("b");
-    who.textContent = self.name;
-    head.appendChild(who);
-    if (peer){
-      const n = SLOTS.filter(k => self.owned[k] && !peer.owned[k]).length;
-      const s2 = document.createElement("span");
-      s2.textContent = "相手が持たない " + n;
-      head.appendChild(s2);
-    }
+    // 見出しは 2 列の鏡像にする。矢印が境目を向くので、どちらからどちらへ渡すのかが
+    // 名前を読まずに分かる。名前は外側、矢印は内側（紙も同じ形）
+    const left = t[0] === "left";
+    const name = document.createElement("b");
+    name.textContent = self.name;
     const tot = document.createElement("em");
     tot.textContent = countOf(self.owned) + " / " + TOTAL;
-    head.appendChild(tot);
+    const who = document.createElement("span");
+    who.className = "side-who";
+    if (left) who.append(name, tot); else who.append(tot, name);
+    if (peer){
+      const n = SLOTS.filter(k => self.owned[k] && !peer.owned[k]).length;
+      const arrow = document.createElement("span");
+      arrow.className = "side-give";
+      arrow.textContent = left ? ("可能 " + n + " →") : ("← " + n + " 可能");
+      if (left) head.append(who, arrow); else head.append(arrow, who);
+    } else head.appendChild(who);
     // 絞り込みは掛けない。まるごと並べて見比べる画面である
     const keep = missingOnly;
     missingOnly = false;
