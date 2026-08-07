@@ -264,12 +264,13 @@
        （.gating が抱えている弱さを、こちらへ持ち込まない） */
     /* #sheets が .wrap の直接の子であることに依存する。入れ子を挟むと、この規則が
        当たらず紙が白いまま出る（何も言わずに） */
-    /* !important は詳細度のため。この許可リストは詳細度 (0,1,0) しか無く、画面側で
-       display を明示する規則（.trading #trade は id を含み (1,1,0)）に負ける。
-       実際、比べる画面がそのまま紙へ出た。挙げ忘れが漏れになる形は保ちたいので、
-       セレクタを増やさず強さだけを上げる */
-    .wrap > *{display:none!important}
-    .wrap > #sheets{display:block!important}
+    /* :not(#sheets) は詳細度のため。素の `.wrap > *` は (0,1,0) しか無く、画面側で
+       display を明示する規則（.trading #trade は id を含み (1,1,0)）に負ける ── 実際、
+       比べる画面がそのまま紙へ出た。:not(#sheets) で (1,1,0) へ並べば、後に書いてある
+       この規則が勝つ。!important は使わない（次に誰かが使うと再び破れ、破れたことが
+       分かりにくい）。挙げ忘れが漏れになる形は変えていない */
+    .wrap > *:not(#sheets){display:none}
+    .wrap > #sheets{display:block}
 
     html,body{background:#fff;color:#000}
     .wrap{max-width:none;margin:0;padding:0}
@@ -1660,7 +1661,18 @@ function showTrade(on){
   }
 }
 
-$("f-trade").onclick = () => showTrade(!trading());
+// 押しても効かない理由はボタン自身のラベルで返す。比べる相手が居ないという当たり前の
+// 事実に、画面を開いて閉じる操作まで強いない（「－ 削除」が 1 件のとき返すのと同じ作法）。
+// 戻す先は書き換わる前のラベルから取る
+const TRADE_LABEL = $("f-trade").textContent;
+
+$("f-trade").onclick = function(){
+  if (!trading() && db.profiles.length < 2){
+    flash(this, "1 人では比べられません", TRADE_LABEL);
+    return;
+  }
+  showTrade(!trading());
+};
 
 $("trade-left").onchange = function(){
   tradeLeft = this.value === "" ? null : db.profiles[+this.value];
