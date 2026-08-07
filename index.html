@@ -343,8 +343,13 @@
        状態を伝える唯一の手段にしない（既存の 3 状態と同じ考え方）。id で詳細度を
        上げているのは、上の .sheet .cell.on より後に効かせるため */
     #sheets.trade .cell{border:.15mm solid #ddd;color:#ccc;font-size:5.5pt;border-radius:.8mm}
-    #sheets.trade .cell[data-role="give"]{border:.4mm solid #000;color:#000;font-weight:800}
-    #sheets.trade .cell[data-role="both"]{border:.15mm solid #aaa;color:#aaa}
+    /* 相手が持たない ── 交換の材料。太枠と濃い字で立てる */
+    #sheets.trade .cell[data-role="give"]{border:.5mm solid #000;color:#000;font-weight:800}
+    /* 両方が持つ ── 塗りを落とす。paintCell が置いた変種色が残ったままだと、太枠との
+       差が塗りに埋もれて材料を拾えない（刷った紙で確認した）。inline style を消すので
+       !important が要る */
+    #sheets.trade .cell[data-role="both"]{border:.15mm solid #999;color:#999;
+      background:transparent!important}
     #sheets.trade .cell[data-role="none"]{border:.1mm solid #eee;color:transparent}
   }
 
