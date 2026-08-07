@@ -192,8 +192,12 @@
     border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;
     font-family:var(--body);color-scheme:dark}
   .side-pick select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+  /* 固定した左の名前。高さと余白をプルダウンへ揃えるので、左右の見出しとセルが同じ
+     位置から始まる（枠は持たない ── 選べないものを選べる見えにしないため） */
+  .side-name{margin:0;padding:9px 10px;font-size:13px;border:1px solid transparent;
+    line-height:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 所持数は外側・矢印は内側へ。2 列が鏡像になり、矢印が境目を向く（紙も同じ形）。
-     名前はプルダウンに出るのでここには置かない */
+     名前は上の帯に出るのでここには置かない */
   .side-head{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;min-height:26px;
     padding-bottom:8px;border-bottom:1px solid var(--line);justify-content:space-between}
   .side-head em{font-style:normal;font-family:var(--disp);font-size:12px;flex:none;
@@ -521,7 +525,9 @@
   <div id="trade">
     <div class="side">
       <div class="side-pick">
-        <select id="trade-left" aria-label="左に並べる記録"></select>
+        <!-- 左は開いた時点で表示していた記録に固定する。選び直す口が無いぶん、名前を
+             ここへ出す（プルダウンが担っていた表示を引き継ぐ。見出しには重ねない） -->
+        <p class="side-name" id="trade-left-name"></p>
       </div>
       <div class="side-head" id="trade-left-head"></div>
       <div class="side-body" id="trade-left-body"></div>
@@ -1585,23 +1591,26 @@ function tradeSides(){
   return [live(tradeLeft), live(tradeRight)];
 }
 
+// 左は固定なので名前を出すだけ。右だけを選ばせ、選択肢から左を外す ── 同じ記録どうしは
+// 渡せるものが無く、選べても空の結果しか返らない。選べないようにして問いごと消す
 function drawTradePicks(){
-  [["trade-left", tradeLeft], ["trade-right", tradeRight]].forEach(t => {
-    const sel = $(t[0]);
-    sel.innerHTML = "";
-    const none = document.createElement("option");
-    none.value = "";
-    none.textContent = "記録を選ぶ…";
-    sel.appendChild(none);
-    db.profiles.forEach((p, i) => {
-      const o = document.createElement("option");
-      o.value = String(i);
-      o.textContent = p.name;
-      sel.appendChild(o);
-    });
-    const at = t[1] ? db.profiles.indexOf(t[1]) : -1;
-    sel.value = at >= 0 ? String(at) : "";
+  const left = tradeSides()[0];
+  $("trade-left-name").textContent = left ? left.name : "";
+  const sel = $("trade-right");
+  sel.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "記録を選ぶ…";
+  sel.appendChild(none);
+  db.profiles.forEach((p, i) => {
+    if (p === left) return;
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = p.name;
+    sel.appendChild(o);
   });
+  const at = tradeRight ? db.profiles.indexOf(tradeRight) : -1;
+  sel.value = at >= 0 ? String(at) : "";
 }
 
 // 片方だけ選ばれている間は印を付けない。付けないことが「まだ比べていない」を表す
@@ -1653,6 +1662,7 @@ function showTrade(on){
   }
   document.querySelector(".wrap").classList.toggle("trading", on);
   $("f-trade").setAttribute("aria-pressed", on ? "true" : "false");
+  drawTradeLabel();
   if (on) $("trade-right").focus();
   else {
     tradeLeft = null;
@@ -1666,18 +1676,20 @@ function showTrade(on){
 // 戻す先は書き換わる前のラベルから取る
 const TRADE_LABEL = $("f-trade").textContent;
 
+// ラベルは開閉で入れ替える。押した先が何になるかを名乗るので、開いている間は「比べない」。
+// 戻す先を関数で渡すのは、ラベルが戻る 1.6 秒のあいだに開閉が起きうるため（固定文字列を
+// 渡すと、開いた画面のボタンが「比べる」のまま残る）
+function tradeLabel(){ return trading() ? "比べない" : TRADE_LABEL; }
+function drawTradeLabel(){ $("f-trade").textContent = tradeLabel(); }
+
 $("f-trade").onclick = function(){
   if (!trading() && db.profiles.length < 2){
-    flash(this, "1 人では比べられません", TRADE_LABEL);
+    flash(this, "1 人では比べられません", tradeLabel);
     return;
   }
   showTrade(!trading());
 };
 
-$("trade-left").onchange = function(){
-  tradeLeft = this.value === "" ? null : db.profiles[+this.value];
-  drawTrade();
-};
 $("trade-right").onchange = function(){
   tradeRight = this.value === "" ? null : db.profiles[+this.value];
   drawTrade();
@@ -1711,11 +1723,12 @@ function downloadName(p){
   return FILE_PREFIX + "-" + fileSafe(p.name) + "-" + stamp() + ".json";
 }
 
-// 押した結果はボタン自身のラベルで返し、少し置いて元へ戻す。戻す先は書き換わる前の
-// ラベルから取る。文字列で持つと、ラベルを変えたときに古い語へ戻ってしまう
+// 押した結果はボタン自身のラベルで返し、少し置いて元へ戻す。戻す先は文字列でも関数でも
+// よく、関数で渡せば戻す時点の状態からラベルを引き直せる ── 開閉でラベルが変わるボタンは
+// 文字列で持つと、戻るまでの間に状態が動いたとき古い語へ戻ってしまう
 function flash(btn, text, back){
   btn.textContent = text;
-  setTimeout(() => { btn.textContent = back; }, 1600);
+  setTimeout(() => { btn.textContent = (typeof back === "function") ? back() : back; }, 1600);
 }
 
 const LINK_SUBMIT = $("x-link").textContent;
