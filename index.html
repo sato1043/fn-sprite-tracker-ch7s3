@@ -25,7 +25,7 @@
      気づけない（隠すものを挙げる形なので、挙げ漏れがそのまま露出になる） */
   .gating .caution,.gating .guide,.gating .hint,.gating .who-line,.gating .tally,
   .gating .meter,.gating .legend,.gating .bar,.gating .view,.gating #grid,
-  .gating .io:not(#gate){display:none}
+  .gating #trade,.gating .io:not(#gate){display:none}
 
   header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:20px}
   .eyebrow{font-family:var(--disp);font-weight:600;font-size:11px;letter-spacing:.18em;
@@ -176,6 +176,63 @@
   .sect{font-family:var(--disp);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
     color:var(--fg-3);margin:30px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
   .allset{color:var(--fg-2);font-size:13px;padding:24px 0}
+
+  /* 比べる画面。8 列を 2 つ横に並べる幅が 680px には無いので、開いている間だけ
+     .wrap を広げる。閉じれば戻るので、通常の画面はこの規則に触れない */
+  .wrap.trading{max-width:1280px}
+  #trade{display:none}
+  .trading #trade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:28px;margin-bottom:24px}
+  /* 比べている間は通常の一覧と集計を伏せる。同じ表が 2 度出ると、どちらへの操作か
+     分からなくなる */
+  .trading #grid,.trading .tally,.trading .meter,.trading .view{display:none}
+
+  .side-pick{margin:0 0 10px}
+  .side-pick select{width:100%;background:var(--ink);color:var(--fg);
+    border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;
+    font-family:var(--body);color-scheme:dark}
+  .side-pick select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+  .side-head{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;min-height:26px;
+    padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .side-head b{font-family:var(--disp);font-size:15px;font-weight:800;letter-spacing:-.01em}
+  .side-head span{font-size:12px;color:var(--fg-2)}
+  .side-head em{margin-left:auto;font-style:normal;font-family:var(--disp);font-size:12px;
+    color:var(--fg-2);font-variant-numeric:tabular-nums}
+  .side-empty{color:var(--fg-3);font-size:13px;padding:24px 0}
+
+  /* 名前の列は最長の名前（「ゼロポイント」= 78px）に合わせた実測値。max-content には
+     できない ── .row は行ごとに独立した grid なので、行ごとに幅が変わるとセルの
+     開始位置が行間でずれる。長い名前が追加されたら測り直す（README の手引きを参照） */
+  #trade .row{grid-template-columns:79px minmax(0,1fr)}
+  /* セルは列の幅へ追従させ、広い画面で大きくなりすぎないよう上限を置く */
+  #trade .cells{grid-template-columns:repeat(8,minmax(0,48px))}
+  /* 両方が持っている ── 交換にならないので背へ回す */
+  #trade .cell[data-role="both"]{opacity:.22}
+  /* 自分が持っていない ── 背景へ沈める。位置は辛うじて辿れる濃さに留める */
+  #trade .cell[data-role="none"]{background:transparent;border-color:#171D25;color:#333C48}
+
+  /* ここから下は幅が足りない画面。境界の 780px は「8 列 × 2 が横に収まる下限」で、
+     これを割ると 1 段目に名前・2 段目にセルを置く形へ落とす */
+  @media(max-width:780px){
+    .trading #trade{gap:10px}
+    #trade .row{grid-template-columns:minmax(0,1fr);gap:5px;padding:8px 0}
+    /* 所持数の内訳は省く。空いた幅を名前とセルへ回す */
+    #trade .name small{display:none}
+    #trade .name{font-size:12px}
+    #trade .cells{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}
+    /* 名前はプルダウンに出ているので重ねない。残る 2 つは縦へ分けて折り返しを防ぐ */
+    .side-head{flex-direction:column;align-items:flex-start;gap:2px}
+    .side-head b{display:none}
+    .side-head em{margin-left:0}
+  }
+  /* 502px でセルが 26.5px（「基本」の描画幅）を下回る。残すと 2 行に折れて正方形が
+     崩れ、行が 1.4 倍に伸びる。変種は列の位置と色で読む（凡例は画面に残る） */
+  @media(max-width:500px){
+    #trade .cell{font-size:0}
+    /* 8px の角丸は 17.6px のセルではほぼ円に見える。幅に合わせて詰める */
+    #trade .cell{border-radius:4px}
+  }
+
   /* 紙のためだけの領域。画面には一切出さない（印刷の規則は末尾の @media print） */
   #sheets{display:none}
   footer{margin-top:36px;font-size:11px;color:var(--fg-3);line-height:1.8}
@@ -193,14 +250,22 @@
      ので @media print では囲まない（囲んでも仕様上は有効。ここでは入れ子を減らすため
      外へ置いているだけで、囲むと壊れる実装を確かめたわけではない） */
   @page{size:297mm 210mm;margin:8mm}
+  /* 比べる紙だけ A4 縦。名前付きページで用紙を混ぜる（Chrome が混在を扱えることは
+     printToPDF の MediaBox で実測した）。横だと 2 列に割ったとき 25 行が 281mm を
+     超えて収まらない */
+  @page trade{size:210mm 297mm;margin:8mm}
 
   @media print{
     /* 出すものを挙げる。隠す側を挙げると、画面へボックスや帯が増えたとき紙へ黙って漏れる
        （.gating が抱えている弱さを、こちらへ持ち込まない） */
     /* #sheets が .wrap の直接の子であることに依存する。入れ子を挟むと、この規則が
        当たらず紙が白いまま出る（何も言わずに） */
-    .wrap > *{display:none}
-    .wrap > #sheets{display:block}
+    /* !important は詳細度のため。この許可リストは詳細度 (0,1,0) しか無く、画面側で
+       display を明示する規則（.trading #trade は id を含み (1,1,0)）に負ける。
+       実際、比べる画面がそのまま紙へ出た。挙げ忘れが漏れになる形は保ちたいので、
+       セレクタを増やさず強さだけを上げる */
+    .wrap > *{display:none!important}
+    .wrap > #sheets{display:block!important}
 
     html,body{background:#fff;color:#000}
     .wrap{max-width:none;margin:0;padding:0}
@@ -258,6 +323,29 @@
     #sheets.ink .cell.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
     .allset{color:#000;font-size:10pt;padding:0}
+
+    /* 比べる紙。A4 縦へ切り替えるのはこの 1 行で、あとは中身の寸法 */
+    #sheets.trade .sheet{page:trade}
+    /* 194mm を 2 列へ割ると各 94mm。名前 22mm + 間 2mm を引いた 70mm に、
+       8mm のセル 8 個と間 0.5mm × 7（計 67.5mm）が収まる */
+    .trade-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+    .trade-col-head{font-family:var(--disp);font-size:9pt;font-weight:800;margin:0 0 1.5mm;
+      padding-bottom:1mm;border-bottom:.3mm solid #000}
+    .trade-cols .row{grid-template-columns:22mm auto;gap:2mm;padding:.6mm 0;
+      border-bottom:.15mm solid #ccc;break-inside:avoid}
+    .trade-cols .name{font-size:7pt;color:#000}
+    /* 所持数の内訳は紙では省く。列の見出しに全体の数が出ている */
+    .trade-cols .name small{display:none}
+    .trade-cols .cells{grid-template-columns:repeat(8,8mm);gap:.5mm}
+    .trade-cols .sect{font-size:6.5pt;color:#555;margin:1.2mm 0 .8mm;padding-top:1mm;
+      border-top:.15mm solid #999;break-after:avoid}
+    /* 4 状態を前景で分ける。塗りは「背景のグラフィック」が on のときの追加情報で、
+       状態を伝える唯一の手段にしない（既存の 3 状態と同じ考え方）。id で詳細度を
+       上げているのは、上の .sheet .cell.on より後に効かせるため */
+    #sheets.trade .cell{border:.15mm solid #ddd;color:#ccc;font-size:5.5pt;border-radius:.8mm}
+    #sheets.trade .cell[data-role="give"]{border:.4mm solid #000;color:#000;font-weight:800}
+    #sheets.trade .cell[data-role="both"]{border:.15mm solid #aaa;color:#aaa}
+    #sheets.trade .cell[data-role="none"]{border:.1mm solid #eee;color:transparent}
   }
 
 </style>
@@ -323,6 +411,7 @@
     <div class="who" id="who" role="tablist" aria-label="記録の切り替え"></div>
     <button class="act" id="x-link">共有リンクをコピー</button>
     <button class="act" id="f-print" aria-pressed="false">印刷</button>
+    <button class="act" id="f-trade" aria-pressed="false">比べる</button>
   </div>
 
   <div class="bar">
@@ -405,6 +494,26 @@
   </div>
 
   <div id="grid" aria-busy="true"></div>
+
+  <!-- 2 つの記録を左右に並べて見比べる。開いている間だけ .wrap.trading で出る。
+       .wrap の直接の子として置くのは、印刷の許可リスト（.wrap の子を隠して #sheets
+       だけを戻す）へそのまま乗るため。入れ子にすると紙へ漏れる -->
+  <div id="trade">
+    <div class="side">
+      <div class="side-pick">
+        <select id="trade-left" aria-label="左に並べる記録"></select>
+      </div>
+      <div class="side-head" id="trade-left-head"></div>
+      <div class="side-body" id="trade-left-body"></div>
+    </div>
+    <div class="side">
+      <div class="side-pick">
+        <select id="trade-right" aria-label="右に並べる記録"></select>
+      </div>
+      <div class="side-head" id="trade-right-head"></div>
+      <div class="side-body" id="trade-right-body"></div>
+    </div>
+  </div>
 
   <!-- 紙だけに出る。中身は印刷の直前に組み立て直す（画面では常に空でよい） -->
   <div id="sheets" aria-hidden="true"></div>
@@ -537,6 +646,9 @@ function drawTabs(){
     // 別の記録を改名したり消したりすることになるので閉じる
     b.onclick = () => {
       closeName(); closeDel(); showPrint(false);
+      // 比べる画面は開いた時点の 2 つに紐づく。タブで表示を移したのに左側が前のままだと、
+      // 画面の見出しと並べているものが食い違う。開き直せば今の表示中が左に入る
+      showTrade(false);
       // 刷る対象も表示中へ戻す。絞り込みを「画面に従う」と裁定した以上、記録の選択だけ
       // 画面から外れていると、同じ「見えているものが刷られる」の中で扱いが割れる
       printPicks = null;
@@ -575,9 +687,19 @@ function focusCell(k){
   if (el) el.focus();
 }
 
+// 交換での役割。give は自分だけが持つ＝相手へ渡せるもの、both は両方が持っていて
+// 交換にならないもの、none は自分が持っていないもの。判定をここ 1 箇所へ閉じる
+// （画面と紙で同じ規則を使い、口ごとに書き分けない）
+function tradeRole(owned, peer, k){
+  if (!owned[k]) return "none";
+  return peer[k] ? "both" : "give";
+}
+
 // owned を受け取るのは、紙が表示中とは別の記録を描くため。live が false のセルは
-// 押せない（紙は読むものなので配線しない）
-function makeRow(name, vars, key, owned, live){
+// 押せない（紙は読むものなので配線しない）。
+// peer は向かい合う記録。渡された時だけ各セルへ交換の役割を付ける ── 渡さないことが
+// 「比べていない」を表すので、通常の一覧と紙の見えはそのまま残る
+function makeRow(name, vars, key, owned, live, peer){
   const have = vars.filter(v => owned[key + ":" + v]).length;
   if (missingOnly && have === vars.length) return null;
   const row = document.createElement("div");
@@ -600,6 +722,7 @@ function makeRow(name, vars, key, owned, live){
       b.textContent = V[i][0].slice(0,2);
       b.setAttribute("aria-label", name + " " + V[i][0]);
       paintCell(b, owned, k, i);
+      if (peer) b.dataset.role = tradeRole(owned, peer, k);
       if (live) b.onclick = () => {
         owned[k] = !owned[k];
         tally(); drawTabs(); save();
@@ -619,15 +742,15 @@ function makeRow(name, vars, key, owned, live){
 }
 
 // 一覧の中身。画面と紙で同じ並びを使う。絞り込み（missingOnly）はどちらにも同じに
-// 効く ── 見えているものが刷られる
-function fillRows(box, owned, live){
-  ROWS.forEach((r, i) => { const el = makeRow(r[0], r[1], "r" + i, owned, live); if (el) box.appendChild(el); });
+// 効く ── 見えているものが刷られる。peer を渡すと交換の役割が各セルに付く
+function fillRows(box, owned, live, peer){
+  ROWS.forEach((r, i) => { const el = makeRow(r[0], r[1], "r" + i, owned, live, peer); if (el) box.appendChild(el); });
   const h = document.createElement("p");
   h.className = "sect";
   h.textContent = "単体スプライト（変種なし）";
   const solo = document.createDocumentFragment();
   let any = false;
-  SOLO.forEach((r, i) => { const el = makeRow(r[0], r[1], "s" + i, owned, live); if (el) { any = true; solo.appendChild(el); } });
+  SOLO.forEach((r, i) => { const el = makeRow(r[0], r[1], "s" + i, owned, live, peer); if (el) { any = true; solo.appendChild(el); } });
   if (any) { box.appendChild(h); box.appendChild(solo); }
   if (!box.children.length){
     const p = document.createElement("p");
@@ -680,11 +803,81 @@ function sheetHead(p){
   return head;
 }
 
+// 比べる紙。2 つの記録を左右に並べて A4 縦 1 枚へ収める。横だと 2 列に割ったとき
+// 25 行が 281mm を超えて入らない
+function buildTradeSheet(box){
+  const s = tradeSides();
+  if (!s[0] || !s[1]){
+    // 片方しか選ばれていない。Ctrl+P はこの状態でも押せる
+    const p = document.createElement("p");
+    p.className = "allset";
+    p.textContent = "並べている記録がありません。";
+    box.appendChild(p);
+    return;
+  }
+  const sheet = document.createElement("section");
+  sheet.className = "sheet trade-sheet";
+
+  const head = document.createElement("div");
+  head.className = "sheet-head";
+  const who = document.createElement("b");
+  who.textContent = s[0].name + " と " + s[1].name;
+  const num = document.createElement("span");
+  num.className = "sheet-num";
+  const give = SLOTS.filter(k => s[0].owned[k] && !s[1].owned[k]).length;
+  const take = SLOTS.filter(k => s[1].owned[k] && !s[0].owned[k]).length;
+  num.textContent = "→ " + give + " · ← " + take;
+  const meta = document.createElement("span");
+  meta.className = "sheet-meta";
+  meta.textContent = FILE_PREFIX + " · " + stamp("-");
+  head.append(who, num, meta);
+
+  const lg = document.createElement("div");
+  lg.className = "legend";
+  fillLegend(lg, true);
+  // 紙は単独で人へ渡る。印の意味を色に頼らず言葉でも置く
+  const note = document.createElement("div");
+  note.className = "legend-note";
+  note.textContent = "太枠＝相手が持たない · 細枠＝両方が持つ · 空白＝その変種なし";
+  lg.appendChild(note);
+
+  const cols = document.createElement("div");
+  cols.className = "trade-cols";
+  [[s[0], s[1]], [s[1], s[0]]].forEach(t => {
+    const col = document.createElement("div");
+    col.className = "trade-col";
+    const name = document.createElement("p");
+    name.className = "trade-col-head";
+    name.textContent = t[0].name + "（" + countOf(t[0].owned) + " / " + TOTAL + "）";
+    const rows = document.createElement("div");
+    // 絞り込みは掛けない。画面の比べる一覧と同じものが紙に出る
+    const keep = missingOnly;
+    missingOnly = false;
+    fillRows(rows, t[0].owned, false, t[1].owned);
+    missingOnly = keep;
+    col.append(name, rows);
+    cols.appendChild(col);
+  });
+
+  const legal = document.createElement("p");
+  legal.className = "sheet-legal";
+  legal.textContent = DISCLAIMER;
+  sheet.append(head, lg, cols, legal);
+  box.appendChild(sheet);
+}
+
 function buildSheets(){
   const box = $("sheets");
   // 塗りを強いるかは利用者が決める。Ctrl+P でもここを通るので、選択は紙へ届く
-  box.className = $("print-ink").checked ? "ink" : "";
+  const ink = $("print-ink").checked ? "ink" : "";
   box.innerHTML = "";
+  // 比べる画面から刷るときは用紙も中身も別。trade が付いた時だけ A4 縦になる
+  if (trading()){
+    box.className = ink + " trade";
+    buildTradeSheet(box);
+    return;
+  }
+  box.className = ink;
   const list = picked();
   if (!list.length){
     // 記録が 1 件も無い。操作の段は隠れていても Ctrl+P は隠せないので、ここへ来る
@@ -1200,6 +1393,8 @@ $("del-go").onclick = () => {
   // 印刷のボックスは開いた時点の一覧で固まる。消した記録が印付きのまま残ると、押した内容と
   // 違うものを刷ることになるので閉じる（開き直せば今の一覧が出る）
   showPrint(false);
+  // 比べる画面も同じ。並べている記録が消えると片側が空になる
+  showTrade(false);
   // 覚えた記録の現在の位置を引く。db.active はボックスが開いている間にも動きうる
   const i = p ? db.profiles.indexOf(p) : -1;
   if (i < 0) return;
@@ -1244,19 +1439,29 @@ function showPrint(on){
     closeName(); closeDel(); showImport(false);
     markOpener("print-box");
     pickUndo = printPicks;
-    // 絞り込みは紙にも効く。押してから気づくのでは遅いので、開いた時点で言う
-    // 用紙は A4 横に「合わせてある」までしか言えない。実際に何の紙へ出るかは印刷設定と
-    // プリンタが決める
-    $("print-lead").textContent = "刷る記録を選んでください。1 件が 1 ページです。紙面は"
-      + "A4 横に合わせてあります。" + (missingOnly ? "「未所持のみ」が有効なので、紙も"
-      + "未所持の行だけになります。" : "");
-    drawPicks();
+    // 比べる画面からは、並べている 2 つがそのまま紙になる。選び直す余地が無いので
+    // 記録の一覧は出さない
+    $("print-picks").hidden = trading();
+    if (trading()){
+      $("print-lead").textContent = "いま並べている 2 つの記録を刷ります。1 枚に収まり、"
+        + "紙面は A4 縦に合わせてあります。";
+      syncPrintGo();
+    } else {
+      // 絞り込みは紙にも効く。押してから気づくのでは遅いので、開いた時点で言う
+      // 用紙は A4 横に「合わせてある」までしか言えない。実際に何の紙へ出るかは印刷設定と
+      // プリンタが決める
+      $("print-lead").textContent = "刷る記録を選んでください。1 件が 1 ページです。紙面は"
+        + "A4 横に合わせてあります。" + (missingOnly ? "「未所持のみ」が有効なので、紙も"
+        + "未所持の行だけになります。" : "");
+      drawPicks();
+    }
   }
   $("print-box").hidden = !on;
   $("f-print").setAttribute("aria-pressed", on ? "true" : "false");
   if (on){
+    // 比べる画面からは印がひとつも無い。次にやることが分かる側へ焦点を置く
     const first = $("print-picks").querySelector("input");
-    if (first) first.focus();
+    (first || $("print-go")).focus();
   }
   else restoreOpener("print-box");
 }
@@ -1293,11 +1498,22 @@ function drawPicks(){
 // 押した人には前回の選択が刷られる（画面の印と紙が食い違う）。
 // 1 件も選ばれていないなら押させない。押させてからエラーで返すより短く、押せない理由は
 // ボックスを見れば分かる（「－ 削除」がラベルで理由を返すのは、押せるが効かないケースだから）
+// 刷れる状態か。判定を 1 箇所へ閉じる（口ごとに書くと、押せる見えと実際の可否が割れる）。
+// 比べる画面からは並べている 2 つ、通常の画面からは印の付いた記録が対象
+function printReady(){
+  if (trading()){ const s = tradeSides(); return !!(s[0] && s[1]); }
+  return printPicks.length > 0;
+}
+
+// disabled にすると tab 順から外れ、キーボードと読み上げにはボタンごと存在しなくなる。
+// 焦点は当たるままにして、意味の側だけを無効にする（押されても何も起きない）
+function syncPrintGo(){
+  $("print-go").setAttribute("aria-disabled", printReady() ? "false" : "true");
+}
+
 function syncPicks(){
   printPicks = pickRows.filter(r => r.cb.checked).map(r => r.p);
-  // disabled にすると tab 順から外れ、キーボードと読み上げにはボタンごと存在しなくなる。
-  // 焦点は当たるままにして、意味の側だけを無効にする（押されても何も起きない）
-  $("print-go").setAttribute("aria-disabled", printPicks.length ? "false" : "true");
+  syncPrintGo();
 }
 
 $("f-print").onclick = () => showPrint($("print-box").hidden);
@@ -1309,17 +1525,116 @@ $("print-close").onclick = cancelPrint;
 // チェックボックスの上でも押せる（Space は印の切り替えに使われる）
 $("print-box").onkeydown = e => {
   if (e.key === "Escape") cancelPrint();
-  else if (e.key === "Enter" && printPicks.length) $("print-go").click();
+  else if (e.key === "Enter" && printReady()) $("print-go").click();
 };
 
 $("print-go").onclick = () => {
   // 見た目の無効は aria に持たせてあるので、押された場合はここで止める
-  if (!printPicks.length) return;
+  if (!printReady()) return;
   // 組み立てに失敗したらボックスを開いたまま留める。閉じてしまうと、帯だけが出て何が起きたか
   // 分からない状態になる
   if (!buildSheetsSafely()) return;
   showPrint(false);
   window.print();
+};
+
+// 比べる画面。2 つの記録を左右へまるごと並べ、相手が持たないセルを目立たせる。
+// 中身は状態として抱えない ── 抱えるとセルの押下・記録の削除・改名で古びるのに画面には
+// 何も現れない（紙が組み立て直しているのと同じ理由）。持つのは選ばれた 2 つの記録だけ
+let tradeLeft = null, tradeRight = null;
+
+function trading(){ return document.querySelector(".wrap").classList.contains("trading"); }
+
+// 選ばれた記録は後から消えうる。残っているものだけを返す（印刷の picked と同じ扱い）
+function tradeSides(){
+  const live = p => (p && db.profiles.indexOf(p) >= 0) ? p : null;
+  return [live(tradeLeft), live(tradeRight)];
+}
+
+function drawTradePicks(){
+  [["trade-left", tradeLeft], ["trade-right", tradeRight]].forEach(t => {
+    const sel = $(t[0]);
+    sel.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "記録を選ぶ…";
+    sel.appendChild(none);
+    db.profiles.forEach((p, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = p.name;
+      sel.appendChild(o);
+    });
+    const at = t[1] ? db.profiles.indexOf(t[1]) : -1;
+    sel.value = at >= 0 ? String(at) : "";
+  });
+}
+
+// 片方だけ選ばれている間は印を付けない。付けないことが「まだ比べていない」を表す
+function drawTrade(){
+  const s = tradeSides();
+  [["left", s[0], s[1]], ["right", s[1], s[0]]].forEach(t => {
+    const head = $("trade-" + t[0] + "-head"), body = $("trade-" + t[0] + "-body");
+    const self = t[1], peer = t[2];
+    head.innerHTML = "";
+    body.innerHTML = "";
+    if (!self){
+      const p = document.createElement("p");
+      p.className = "side-empty";
+      p.textContent = "比べる記録を選んでください。";
+      body.appendChild(p);
+      return;
+    }
+    const who = document.createElement("b");
+    who.textContent = self.name;
+    head.appendChild(who);
+    if (peer){
+      const n = SLOTS.filter(k => self.owned[k] && !peer.owned[k]).length;
+      const s2 = document.createElement("span");
+      s2.textContent = "相手が持たない " + n;
+      head.appendChild(s2);
+    }
+    const tot = document.createElement("em");
+    tot.textContent = countOf(self.owned) + " / " + TOTAL;
+    head.appendChild(tot);
+    // 絞り込みは掛けない。まるごと並べて見比べる画面である
+    const keep = missingOnly;
+    missingOnly = false;
+    fillRows(body, self.owned, false, peer ? peer.owned : null);
+    missingOnly = keep;
+  });
+}
+
+function showTrade(on){
+  if (on){
+    // ボックスは 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
+    closeName(); closeDel(); showImport(false); showPrint(false);
+    markOpener("trade");
+    // 左は遷移前に表示していた記録。右は選ばせる ── 誰と比べるかは決め打てない
+    tradeLeft = cur();
+    tradeRight = null;
+    drawTradePicks();
+    drawTrade();
+  }
+  document.querySelector(".wrap").classList.toggle("trading", on);
+  $("f-trade").setAttribute("aria-pressed", on ? "true" : "false");
+  if (on) $("trade-right").focus();
+  else {
+    tradeLeft = null;
+    tradeRight = null;
+    restoreOpener("trade");
+  }
+}
+
+$("f-trade").onclick = () => showTrade(!trading());
+
+$("trade-left").onchange = function(){
+  tradeLeft = this.value === "" ? null : db.profiles[+this.value];
+  drawTrade();
+};
+$("trade-right").onchange = function(){
+  tradeRight = this.value === "" ? null : db.profiles[+this.value];
+  drawTrade();
 };
 
 function exportJson(p){
