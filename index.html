@@ -329,14 +329,21 @@
     /* 194mm を 2 列へ割ると各 94mm。名前 22mm + 間 2mm を引いた 70mm に、
        8mm のセル 8 個と間 0.5mm × 7（計 67.5mm）が収まる */
     .trade-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
-    .trade-col-head{font-family:var(--disp);font-size:9pt;font-weight:800;margin:0 0 1.5mm;
+    .trade-col-head{display:flex;align-items:baseline;gap:2mm;margin:0 0 1.5mm;
       padding-bottom:1mm;border-bottom:.3mm solid #000}
-    .trade-cols .row{grid-template-columns:22mm auto;gap:2mm;padding:.6mm 0;
+    .trade-col-head b{font-family:var(--disp);font-size:9pt;font-weight:800}
+    .trade-col-tally{font-family:var(--disp);font-size:7pt;color:#555;
+      font-variant-numeric:tabular-nums}
+    /* 誰へ渡せるかは太枠の意味そのもの。右端に置いて列の見出しで完結させる */
+    .trade-col-give{margin-left:auto;font-size:7.5pt;font-weight:700;color:#000}
+    /* 行の余白は 1 枚に収める予算そのもの。凡例が 2 行になったぶんをここで取り戻して
+       いる（25 行 × 上下 .1mm）。詰めすぎると罫とセルが接する */
+    .trade-cols .row{grid-template-columns:22mm auto;gap:2mm;padding:.5mm 0;
       border-bottom:.15mm solid #ccc;break-inside:avoid}
     .trade-cols .name{font-size:7pt;color:#000}
     /* 所持数の内訳は紙では省く。列の見出しに全体の数が出ている */
     .trade-cols .name small{display:none}
-    .trade-cols .cells{grid-template-columns:repeat(8,8mm);gap:.5mm}
+    .trade-cols .cells{grid-template-columns:repeat(8,7.8mm);gap:.5mm}
     .trade-cols .sect{font-size:6.5pt;color:#555;margin:1.2mm 0 .8mm;padding-top:1mm;
       border-top:.15mm solid #999;break-after:avoid}
     /* 4 状態を前景で分ける。塗りは「背景のグラフィック」が on のときの追加情報で、
@@ -826,12 +833,11 @@ function buildTradeSheet(box){
   const head = document.createElement("div");
   head.className = "sheet-head";
   const who = document.createElement("b");
-  who.textContent = s[0].name + " と " + s[1].name;
+  who.textContent = s[0].name + " ⇄ " + s[1].name;
+  // 紙は単独で人へ渡る。名前だけでは何の紙か伝わらないので用途を名乗る
   const num = document.createElement("span");
   num.className = "sheet-num";
-  const give = SLOTS.filter(k => s[0].owned[k] && !s[1].owned[k]).length;
-  const take = SLOTS.filter(k => s[1].owned[k] && !s[0].owned[k]).length;
-  num.textContent = "→ " + give + " · ← " + take;
+  num.textContent = "交換できるスプライトのくらべ";
   const meta = document.createElement("span");
   meta.className = "sheet-meta";
   meta.textContent = FILE_PREFIX + " · " + stamp("-");
@@ -840,10 +846,10 @@ function buildTradeSheet(box){
   const lg = document.createElement("div");
   lg.className = "legend";
   fillLegend(lg, true);
-  // 紙は単独で人へ渡る。印の意味を色に頼らず言葉でも置く
+  // 印の意味を色に頼らず言葉でも置く。枠の 4 段が 4 つの状態に対応する
   const note = document.createElement("div");
   note.className = "legend-note";
-  note.textContent = "太枠＝相手が持たない · 細枠＝両方が持つ · 空白＝その変種なし";
+  note.textContent = "太枠＝渡せる · 細枠＝両方が持つ · 薄枠＝どちらも持たない · 枠なし＝その変種なし";
   lg.appendChild(note);
 
   const cols = document.createElement("div");
@@ -853,7 +859,18 @@ function buildTradeSheet(box){
     col.className = "trade-col";
     const name = document.createElement("p");
     name.className = "trade-col-head";
-    name.textContent = t[0].name + "（" + countOf(t[0].owned) + " / " + TOTAL + "）";
+    // 誰から誰へ渡せるのかを列ごとに書く。「相手」が列で入れ替わるため、
+    // 見出しに名前を出さないと太枠の意味が読み手に決められない
+    const n = SLOTS.filter(k => t[0].owned[k] && !t[1].owned[k]).length;
+    const owner = document.createElement("b");
+    owner.textContent = t[0].name;
+    const tally = document.createElement("span");
+    tally.className = "trade-col-tally";
+    tally.textContent = countOf(t[0].owned) + " / " + TOTAL;
+    const arrow = document.createElement("span");
+    arrow.className = "trade-col-give";
+    arrow.textContent = "→ " + t[1].name + " へ渡せる " + n;
+    name.append(owner, tally, arrow);
     const rows = document.createElement("div");
     // 絞り込みは掛けない。画面の比べる一覧と同じものが紙に出る
     const keep = missingOnly;
