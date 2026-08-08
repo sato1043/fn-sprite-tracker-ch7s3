@@ -96,6 +96,10 @@
     border:0;padding:9px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   button.act:hover{color:var(--fg)}
   button.act[aria-pressed="true"]{color:var(--fg)}
+  /* 押せない状態は意味の側だけを無効にする（disabled は tab 順から外れ、キーボードと
+     読み上げにはボタンごと存在しなくなる）。濃さは .ctl と揃える */
+  button.act[aria-disabled="true"]{opacity:.45;cursor:default}
+  button.act[aria-disabled="true"]:hover{color:var(--fg-3)}
   .status{font-size:11px;color:var(--fg-3);margin-left:auto;font-family:var(--disp);
     letter-spacing:.06em}
 
@@ -240,6 +244,13 @@
     /* 8px の角丸は 17.6px のセルではほぼ円に見える。幅に合わせて詰める */
     #trade .cell{border-radius:4px}
   }
+
+  /* hidden で閉じた要素が、display を明示する規則に負けないようにする。UA の
+     [hidden]{display:none} は作者スタイルに負けるので、作者スタイルの側で言い直す
+     （.picks{display:flex} が印刷の一覧の hidden を破り、比べる画面へ漏れていた）。
+     詳細度は (0,1,0) なので、display を明示する規則より後に置くことで決まる。
+     !important は使わない ── 次に誰かが使うと再び破れ、破れたことが分かりにくい */
+  [hidden]{display:none}
 
   /* 紙のためだけの領域。画面には一切出さない（印刷の規則は末尾の @media print） */
   #sheets{display:none}
@@ -460,6 +471,7 @@
     <button class="act" id="x-link">共有リンクをコピー</button>
     <button class="act" id="f-print" aria-pressed="false">印刷</button>
     <button class="act" id="f-trade" aria-pressed="false">比べる</button>
+    <button class="act" id="f-trade-print" aria-pressed="false" hidden>比べて印刷</button>
   </div>
 
   <div class="bar">
@@ -1518,6 +1530,8 @@ function showPrint(on){
     // 比べる画面からは、並べている 2 つがそのまま紙になる。選び直す余地が無いので
     // 記録の一覧は出さない
     $("print-picks").hidden = trading();
+    // 実行の語も対象に合わせる。比べる紙に「選んだ記録」は無い
+    $("print-go").textContent = trading() ? "比べて刷る" : "選んだ記録を刷る";
     if (trading()){
       $("print-lead").textContent = "いま並べている 2 つの記録を刷ります。1 枚に収まり、"
         + "紙面は A4 縦に合わせてあります。";
@@ -1533,7 +1547,9 @@ function showPrint(on){
     }
   }
   $("print-box").hidden = !on;
-  $("f-print").setAttribute("aria-pressed", on ? "true" : "false");
+  // 押された状態は、いま出ている側の口が名乗る。口は 2 つあるが、同時に出るのは 1 つ
+  $(trading() ? "f-trade-print" : "f-print")
+    .setAttribute("aria-pressed", on ? "true" : "false");
   if (on){
     // 比べる画面からは印がひとつも無い。次にやることが分かる側へ焦点を置く
     const first = $("print-picks").querySelector("input");
@@ -1585,6 +1601,12 @@ function printReady(){
 // 焦点は当たるままにして、意味の側だけを無効にする（押されても何も起きない）
 function syncPrintGo(){
   $("print-go").setAttribute("aria-disabled", printReady() ? "false" : "true");
+}
+
+// 比べる紙の口。押せるかどうかは printReady() が決め、ここは見えへ移すだけ。判定を
+// 2 箇所へ書くと、押せる見えと実際の可否が割れる
+function syncTradePrint(){
+  $("f-trade-print").setAttribute("aria-disabled", printReady() ? "false" : "true");
 }
 
 function syncPicks(){
@@ -1686,9 +1708,12 @@ function drawTrade(){
 }
 
 function showTrade(on){
+  // 印刷のボックスは開閉のどちらでも閉じる。比べていない状態に「並べている 2 つを刷る」
+  // ボックスが残ると、どちらを刷るのか分からなくなる（口も入れ替わる）
+  showPrint(false);
   if (on){
     // ボックスは 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
-    closeName(); closeDel(); showImport(false); showPrint(false);
+    closeName(); closeDel(); showImport(false);
     markOpener("trade");
     // 左は遷移前に表示していた記録。右は選ばせる ── 誰と比べるかは決め打てない。
     // ただし相手が 1 人しか居ないなら選ばせない。選択肢が 1 つの問いは問いになって
@@ -1702,6 +1727,10 @@ function showTrade(on){
   }
   document.querySelector(".wrap").classList.toggle("trading", on);
   $("f-trade").setAttribute("aria-pressed", on ? "true" : "false");
+  // 印刷の口は 1 つだけ見せる。比べる紙の対象は左右で固定なので、記録を選ぶ側は出さない
+  $("f-print").hidden = on;
+  $("f-trade-print").hidden = !on;
+  syncTradePrint();
   drawTradeLabel();
   if (on) $("trade-right").focus();
   else {
@@ -1733,6 +1762,14 @@ $("f-trade").onclick = function(){
 $("trade-right").onchange = function(){
   tradeRight = this.value === "" ? null : db.profiles[+this.value];
   drawTrade();
+  // 相手が決まって初めて刷れる。押せる見えをここで揃える
+  syncTradePrint();
+};
+
+$("f-trade-print").onclick = () => {
+  // 見た目の無効は aria に持たせてあるので、押された場合はここで止める
+  if (!printReady()) return;
+  showPrint($("print-box").hidden);
 };
 
 function exportJson(p){
