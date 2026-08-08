@@ -848,10 +848,21 @@ const DISCLAIMER = document.querySelector("footer .legal p").textContent;
 // 「選ばれた記録」だけにして、刷る直前に必ず組み立て直す
 let printPicks = null;   // null は「表示中の 1 件」
 
+// null を「表示中の 1 件」へ開く。読み手ごとに書くと、片方だけが素で .length を読んで
+// 落ちる（実際に落ちた）。**null と空配列は別物**なので、ここで潰さない ── null は
+// 「表示中の 1 件を刷る」、空配列は「1 件も選んでいない」で、後者は押させない側に効く
+function selection(){
+  // 真偽値で書かない。空配列は JS では真だが、そこに頼ると「空なら表示中へ落ちる」と
+  // 読み違えられる。分けたいのは null かどうかの 1 点だけなので、そう書く
+  if (printPicks !== null) return printPicks;
+  const p = cur();
+  return p ? [p] : [];
+}
+
 // 選ばれた記録は後から消えうる。残っているものだけを返し、1 件も残らなければ表示中へ
 // 戻す。表示中も居ない（記録が 0 件）なら空を返す
 function picked(){
-  const live = (printPicks || []).filter(p => db.profiles.indexOf(p) >= 0);
+  const live = selection().filter(p => db.profiles.indexOf(p) >= 0);
   if (live.length) return live;
   const p = cur();
   return p ? [p] : [];
@@ -1610,7 +1621,9 @@ function drawPicks(){
 // 比べる画面からは並べている 2 つ、通常の画面からは印の付いた記録が対象
 function printReady(){
   if (trading()){ const s = tradeSides(); return !!(s[0] && s[1]); }
-  return printPicks.length > 0;
+  // picked() では答えられない ── あちらは空配列でも表示中へ戻すので、印を全部外しても
+  // 押せる状態になる。ここが数えるのは「選ばれているか」であって「何が刷られるか」ではない
+  return selection().length > 0;
 }
 
 // disabled にすると tab 順から外れ、キーボードと読み上げにはボタンごと存在しなくなる。
