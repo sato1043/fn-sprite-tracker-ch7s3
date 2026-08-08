@@ -412,7 +412,7 @@
   <header>
     <p class="eyebrow">Chapter 7 · Season 3 — Runners</p>
     <h1>スプライト収集記録</h1>
-    <p class="sub">v41.30 時点・全<span class="n-total">111</span>体。セルを押すと所持済みになり、記録は自動保存されます。</p>
+    <p class="sub">2026-08-06 時点・全<span class="n-total">117</span>体。セルを押すと所持済みになり、記録は自動保存されます。</p>
   </header>
 
   <p class="caution">共有リンクには、あなたの記録がまるごと入っています。渡す相手に気をつけてね！</p>
@@ -544,7 +544,7 @@
     <p>2 件以上を 1 枚の紙にまとめたいときは、ブラウザの印刷設定にある「1 枚あたりのページ数」を使ってください。ただし文字も一緒に縮みます。2 件で約 7 割、4 件で半分になり、セルの中の変種名は読みにくくなります。</p>
   </div>
 
-  <div class="tally"><b id="count">0</b><span>/ <span class="n-total">111</span> 所持</span><em id="pct">0%</em></div>
+  <div class="tally"><b id="count">0</b><span>/ <span class="n-total">117</span> 所持</span><em id="pct">0%</em></div>
   <div class="meter"><i id="meter"></i></div>
 
   <div class="legend" id="legend"></div>
@@ -616,24 +616,27 @@ const V = [
 const A=0,G=1,M=2,X=3,H=4,C=5,E=6,Q=7;
 // 行を足すのは末尾だけ（owned のキーと SLOTS の順序が動くため）。**紙は追従しない** ──
 // 今の 25 行で A4 横 1 枚の余裕は 10.8mm しかなく、2 行増やすと溢れる。測り方は README の
-// 「シーズン更新の手引き」を参照
+// 「シーズン更新の手引き」を参照。
+// **変種の追加は末尾に足しても逃げられない** ── 行の中へ入るので、その行より後ろの
+// ビット位置がすべてずれる。SCHEMA を上げ、直前の版の並びを SLOT_ORDERS へ残すこと
+// （owned のキーは添字と変種番号から組むので、そちらは動かない）
 const ROWS = [
   ["バットマン",[A,G,M,X,H,C]],
-  ["水",[A,G,M,X,H,Q]],
-  ["地",[A,G,M,X,C,Q]],
+  ["水",[A,G,M,X,H,E,Q]],
+  ["地",[A,G,M,X,C,E,Q]],
   ["炎",[A,G,M,X,H,C,Q]],
   ["風",[A,G,M,X,H]],
-  ["ゼロポイント",[A,G,M,X,H,C,Q]],
+  ["ゼロポイント",[A,G,M,X,H,C,E,Q]],
   ["死",[A,G,M,X,H,C,E]],
   ["ゴースト",[A,G,M,X,H]],
   ["眠り",[A,G,M,X,C]],
-  ["デーモン",[A,G,M,X]],
+  ["デーモン",[A,G,M,X,E]],
   ["パンク",[A,G,M,X,C]],
   ["王様",[A,G,M,X,H]],
-  ["ダック",[A,G,M,X]],
+  ["ダック",[A,G,M,X,E]],
   ["フィッシュ",[A,G,M,X,C]],
   ["ストライカー",[A,G,M,X,H]],
-  ["オーラ",[A,G,M,X]],
+  ["オーラ",[A,G,M,X,E]],
   ["ボス",[A,G,M,X,C]],
   ["セブン",[A,G,M,X,H]],
   ["ラマ",[A,G,M,X,E]],
@@ -644,7 +647,15 @@ const TOTAL = ROWS.concat(SOLO).reduce((n,r)=>n+r[1].length,0);
 const SLOTS = [];
 ROWS.forEach((r, i) => r[1].forEach(v => SLOTS.push("r" + i + ":" + v)));
 SOLO.forEach((r, i) => r[1].forEach(v => SLOTS.push("s" + i + ":" + v)));
-const SCHEMA = "1";
+// 版数 2 で増えた Gem のセル。行の途中へ変種を足すとそれ以降のビット位置がずれるため、
+// 旧リンクを読むには当時の並びが要る。挿入は他のキーの相対順を変えないので、現在の
+// SLOTS からこれらを除けば版数 1 の並びが戻る（111 個）。**この集合は凍結する** ──
+// 次に変種を足すときは版数 3 を起こし、2 の並びを別に取る
+const V2_ADDED = new Set(["r1:6", "r2:6", "r5:6", "r9:6", "r12:6", "r15:6"]);
+const SLOTS_V1 = SLOTS.filter(k => !V2_ADDED.has(k));
+const SCHEMA = "2";
+// 読み込みだけが過去の版を受ける（生成は常に SCHEMA）。ここに無い版数は無視する
+const SLOT_ORDERS = { "1": SLOTS_V1, "2": SLOTS };
 const BASE_KEY = "sprites:ch7s3:v2";
 const BASE_OLD = "sprites:ch7s3";
 const TAG = "fortnite-sprite-tracker";
@@ -1070,11 +1081,12 @@ function packBits(owned){
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function unpackBits(code){
+// slots は詰めた当時の並び。省くと現在の並びで読む
+function unpackBits(code, slots){
   let s = code.replace(/-/g, "+").replace(/_/g, "/");
   while (s.length % 4) s += "=";
   const raw = atob(s), owned = {};
-  SLOTS.forEach((k, i) => {
+  (slots || SLOTS).forEach((k, i) => {
     const byte = raw.charCodeAt(i >> 3);
     if (byte && (byte >> (i & 7)) & 1) owned[k] = true;
   });
@@ -1382,9 +1394,12 @@ function readHash(){
   const s = q.get("s");
   if (!s) return null;
   const dot = s.indexOf(".");
-  if (dot < 0 || s.slice(0, dot) !== SCHEMA) return null;
+  if (dot < 0) return null;
+  // 詰めた当時の並びで読む。知らない版数は黙って無視する（未来の版を誤って読まない）
+  const slots = SLOT_ORDERS[s.slice(0, dot)];
+  if (!slots) return null;
   try {
-    return { name: normalizeName(q.get("n")) || "共有された記録", owned: unpackBits(s.slice(dot + 1)) };
+    return { name: normalizeName(q.get("n")) || "共有された記録", owned: unpackBits(s.slice(dot + 1), slots) };
   } catch (e) { console.warn("bad share hash", e); return null; }
 }
 
