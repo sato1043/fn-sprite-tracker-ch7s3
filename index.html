@@ -537,7 +537,7 @@
       </label>
     </div>
     <div class="acts">
-      <button class="ctl" id="print-go">選んだ記録を刷る</button>
+      <button class="ctl" id="print-go">選んだ記録を印刷</button>
       <button class="ctl" id="print-close">やめる</button>
     </div>
     <p>複数を選ぶと、選んだぶんが 1 つのまとまりとして出ます。PDF に保存すると 1 つのファイルになります。フレンドの記録を含めるときは、渡す相手にご注意ください。</p>
@@ -1532,7 +1532,7 @@ function showPrint(on){
     $("print-picks").hidden = trading();
     // 実行の語も対象に合わせる。比べる紙に「選んだ記録」は無い。ここで「比べて」を
     // 繰り返さないのは、この語へ辿り着く口が既に「比べて印刷」と名乗っているため
-    $("print-go").textContent = trading() ? "印刷" : "選んだ記録を刷る";
+    $("print-go").textContent = trading() ? "印刷" : "選んだ記録を印刷";
     if (trading()){
       $("print-lead").textContent = "いま並べている 2 つの記録を刷ります。1 枚に収まり、"
         + "紙面は A4 縦に合わせてあります。";
