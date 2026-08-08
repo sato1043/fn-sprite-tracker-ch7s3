@@ -1690,9 +1690,13 @@ function showTrade(on){
     // ボックスは 1 つずつ。並べて開くと、どれに対する操作か分からなくなる
     closeName(); closeDel(); showImport(false); showPrint(false);
     markOpener("trade");
-    // 左は遷移前に表示していた記録。右は選ばせる ── 誰と比べるかは決め打てない
+    // 左は遷移前に表示していた記録。右は選ばせる ── 誰と比べるかは決め打てない。
+    // ただし相手が 1 人しか居ないなら選ばせない。選択肢が 1 つの問いは問いになって
+    // おらず、必ず 1 回踏ませるだけになる（記録が 1 件のとき開かないのと同じ考え方）。
+    // 数えるのは選択肢であって記録の件数ではない ── 左を外す規則が変われば、こちらが追う
     tradeLeft = cur();
-    tradeRight = null;
+    const peers = db.profiles.filter(p => p !== tradeLeft);
+    tradeRight = peers.length === 1 ? peers[0] : null;
     drawTradePicks();
     drawTrade();
   }
