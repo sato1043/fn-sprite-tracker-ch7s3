@@ -352,6 +352,9 @@
        詰めてあるのは、名前が長くて 2 段になったときの高さを抑えるため */
     .sheet-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2mm;line-height:1.15}
     .sheet-who > span{white-space:nowrap}
+    /* 矢印は名前より一段小さい。読むのは名前で、矢印は 2 つの関係を示す記号である。
+       紙が狭くて矢印が単独の段に落ちたときは、その段のぶんだけ紙も縮む */
+    .sheet-who-swap{font-size:10pt;font-weight:600}
     /* 194mm を 2 列へ割ると各 94mm。名前 22mm + 間 2mm を引いた 70mm に、
        8mm のセル 8 個と間 0.5mm × 7（計 67.5mm）が収まる */
     .trade-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
@@ -865,20 +868,22 @@ function buildTradeSheet(box){
   head.className = "sheet-head";
   const top = document.createElement("div");
   top.className = "sheet-head-top";
-  const meta = document.createElement("span");
-  meta.className = "sheet-meta";
-  meta.textContent = FILE_PREFIX + " · " + stamp("-");
   // 紙は単独で人へ渡る。名前だけでは何の紙か伝わらないので用途を名乗る
   const num = document.createElement("span");
   num.className = "sheet-num";
   num.textContent = "交換できるスプライトのくらべ";
-  top.append(meta, num);
+  const meta = document.createElement("span");
+  meta.className = "sheet-meta";
+  meta.textContent = FILE_PREFIX + " · " + stamp("-");
+  top.append(num, meta);
   // 名前と矢印を別々の要素にして、折り返しをその境目に限る。1 つの文字列だと名前の
   // 途中で折れ、誰と誰の紙かが読み取れなくなる
   const who = document.createElement("b");
   who.className = "sheet-who";
-  [s[0].name, "⇄", s[1].name].forEach(t => {
+  [s[0].name, "⇄", s[1].name].forEach((t, i) => {
     const part = document.createElement("span");
+    // 読むのは名前で、矢印は 2 つの関係を示す記号。名前より一段落とす
+    if (i === 1) part.className = "sheet-who-swap";
     part.textContent = t;
     who.appendChild(part);
   });
