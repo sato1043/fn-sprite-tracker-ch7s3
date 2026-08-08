@@ -335,6 +335,23 @@
 
     /* 比べる紙。A4 縦へ切り替えるのはこの 1 行で、あとは中身の寸法 */
     #sheets.trade .sheet{page:trade}
+    /* ヘッダは縦 2 段。3 つを 1 行へ並べると幅を奪い合い、どれも文字の途中で折れる
+       （24 文字 × 2 の名前で 3 つとも 2 行になるのを実測した）。段の中は flex-wrap に
+       任せ、紙が狭ければ要素の境目で縦へ落ちる ── 幅をメディアクエリで切り替えない。
+       印刷時のクエリが何を指すかに依存し、TASK0022 で 1 記録が 2 ページに割れた。
+       段を増やしたぶんの高さは、ここの余白と 2 段目の行間から取り戻す。一覧の行へは
+       手を出さない（1 枚に収める予算そのもの。TASK0003 が凡例の 2 行化で既に削った） */
+    #sheets.trade .sheet-head{flex-direction:column;align-items:stretch;gap:.5mm;
+      padding-bottom:1mm;margin-bottom:1.8mm}
+    /* 1 段目。何の紙かを名乗る 2 つ。要素の中では折らず、入らなければ要素ごと次の行へ */
+    .sheet-head-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:.6mm 3mm}
+    .sheet-head-top .sheet-meta{margin-left:0}
+    .sheet-head-top .sheet-num,
+    .sheet-head-top .sheet-meta{white-space:nowrap}
+    /* 2 段目。折り返しは名前と矢印の境目でだけ起き、名前の中では折れない。行間を
+       詰めてあるのは、名前が長くて 2 段になったときの高さを抑えるため */
+    .sheet-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2mm;line-height:1.15}
+    .sheet-who > span{white-space:nowrap}
     /* 194mm を 2 列へ割ると各 94mm。名前 22mm + 間 2mm を引いた 70mm に、
        8mm のセル 8 個と間 0.5mm × 7（計 67.5mm）が収まる */
     .trade-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
@@ -846,16 +863,26 @@ function buildTradeSheet(box){
 
   const head = document.createElement("div");
   head.className = "sheet-head";
-  const who = document.createElement("b");
-  who.textContent = s[0].name + " ⇄ " + s[1].name;
+  const top = document.createElement("div");
+  top.className = "sheet-head-top";
+  const meta = document.createElement("span");
+  meta.className = "sheet-meta";
+  meta.textContent = FILE_PREFIX + " · " + stamp("-");
   // 紙は単独で人へ渡る。名前だけでは何の紙か伝わらないので用途を名乗る
   const num = document.createElement("span");
   num.className = "sheet-num";
   num.textContent = "交換できるスプライトのくらべ";
-  const meta = document.createElement("span");
-  meta.className = "sheet-meta";
-  meta.textContent = FILE_PREFIX + " · " + stamp("-");
-  head.append(who, num, meta);
+  top.append(meta, num);
+  // 名前と矢印を別々の要素にして、折り返しをその境目に限る。1 つの文字列だと名前の
+  // 途中で折れ、誰と誰の紙かが読み取れなくなる
+  const who = document.createElement("b");
+  who.className = "sheet-who";
+  [s[0].name, "⇄", s[1].name].forEach(t => {
+    const part = document.createElement("span");
+    part.textContent = t;
+    who.appendChild(part);
+  });
+  head.append(top, who);
 
   const lg = document.createElement("div");
   lg.className = "legend";
