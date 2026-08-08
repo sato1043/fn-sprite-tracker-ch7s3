@@ -349,8 +349,12 @@
     .sheet-head-top .sheet-num,
     .sheet-head-top .sheet-meta{white-space:nowrap}
     /* 2 段目。折り返しは名前と矢印の境目でだけ起き、名前の中では折れない。行間を
-       詰めてあるのは、名前が長くて 2 段になったときの高さを抑えるため */
-    .sheet-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2mm;line-height:1.15}
+       詰めてあるのは、名前が長くて 2 段になったときの高さを抑えるため。
+       字は 1 記録の紙より 1pt 小さい ── 15pt だと最長の名前どうし（全角 24 文字 × 2）で
+       幅が 5px 足りずに 2 段へ割れ、紙の余裕が 2px まで詰まる。14pt なら 1 段に収まり
+       26px 残る。`.sheet-head b` に勝つ詳細度が要るので #sheets.trade から書く */
+    #sheets.trade .sheet-who{font-size:14pt;
+      display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2mm;line-height:1.15}
     .sheet-who > span{white-space:nowrap}
     /* 矢印は名前より一段小さい。読むのは名前で、矢印は 2 つの関係を示す記号である。
        紙が狭くて矢印が単独の段に落ちたときは、その段のぶんだけ紙も縮む */
