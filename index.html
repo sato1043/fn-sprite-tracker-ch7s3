@@ -1457,9 +1457,10 @@ async function takeShared(){
   if (!shared) return;
   sharedBusy = true;
   try {
-    // 受け取ると表示中の記録が変わる。タブを切り替えたときと同じ後始末が要る ──
-    // 開いたままのボックスは、開いた時点の記録に紐づいている
-    closeName(); closeDel(); showPrint(false); showTrade(false);
+    // ボックスは 1 つずつ。ゲートを開く前に、開いているものを閉じる（showPrint /
+    // showTrade と同じ規則）。加えて受け取ると表示中の記録が変わるので、そこに紐づく
+    // 刷る対象も表示中へ戻す（タブを切り替えたときと同じ後始末）
+    closeName(); closeDel(); showImport(false); showPrint(false); showTrade(false);
     printPicks = null;
     const got = await askGate({ self: false, shared: shared });
     settleShared(shared, got.share);
