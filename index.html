@@ -25,7 +25,10 @@
      気づけない（隠すものを挙げる形なので、挙げ漏れがそのまま露出になる） */
   .gating .caution,.gating .guide,.gating .hint,.gating .who-line,.gating .tally,
   .gating .meter,.gating .legend,.gating .bar,.gating .view,.gating #grid,
-  .gating #trade,.gating .io:not(#gate){display:none}
+  .gating .io:not(#gate){display:none}
+  /* 比べる画面だけ .wrap を足す。.trading #trade{display:grid} と同詳細度 (1,1,0) では
+     後に書いてある向こうが勝ち、ゲートと並んで出る。(1,2,0) へ上げて勝たせる */
+  .wrap.gating #trade{display:none}
 
   header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:20px}
   .eyebrow{font-family:var(--disp);font-weight:600;font-size:11px;letter-spacing:.18em;
@@ -443,13 +446,16 @@
     <div class="field" id="gate-self-field">
       <label for="gate-self">あなたの名前</label>
       <input type="text" id="gate-self" autocomplete="off" spellcheck="false">
-      <p class="err" id="gate-err" hidden></p>
     </div>
     <div class="field" id="gate-share-field" hidden>
       <label for="gate-share" id="gate-share-label">共有した人の名前</label>
       <input type="text" id="gate-share" autocomplete="off" spellcheck="false">
-      <p class="note">空にすると、この記録は読み込みません。</p>
+      <p class="note">空にすると、この記録は受け取りません。</p>
     </div>
+    <!-- 理由は欄の中に置かない。欄を隠す場面（共有だけを受け取るとき）で親ごと
+         display:none を継ぎ、押しても進まない理由が読めなくなる。理由は 1 度に 1 つ
+         しか出ないので、欄ごとに持つ必要も無い -->
+    <p class="err" id="gate-err" hidden></p>
     <div class="acts">
       <button class="ctl" id="gate-go">はじめる</button>
     </div>
@@ -1273,21 +1279,27 @@ const HINT_SUBMIT = $("hint-go").textContent;
 function askGate(opt){
   return new Promise(resolve => {
     const wrap = document.querySelector(".wrap");
-    $("gate-title").textContent = opt.self ? "はじめまして" : "共有された記録を読み込みます";
-    $("gate-lead").textContent = opt.self && opt.share
+    // 共有記録の有無は shared の null で表す。呼ぶ側が「有るか」「何体か」「初期値は何か」を
+    // それぞれ組み立てると、null の読み解きが呼び出しの数だけ散る
+    const shared = opt.shared || null;
+    // 語は場面で分ける。自分の名前を決める場面は「はじめる」、既にある記録へ共有記録を
+    // 足す場面は「受け取る」。見出しと同じ動詞にする
+    const submit = opt.self ? GATE_SUBMIT : "受け取る";
+    $("gate-title").textContent = opt.self ? "はじめまして" : "共有された記録を受け取ります";
+    $("gate-lead").textContent = opt.self && shared
       ? "共有リンクから開きました。あなたの記録と、共有された記録の 2 つを作ります。それぞれに名前を付けてください。"
       : opt.self
         ? "あなたの記録に名前を付けてください。共有リンクを渡すと、相手の画面にはこの名前が出ます。"
         : "受け取った記録に名前を付けてください。";
     $("gate-self-field").hidden = !opt.self;
-    $("gate-share-field").hidden = !opt.share;
-    if (opt.share){
-      $("gate-share-label").textContent = "共有した人の名前（" + opt.count + " 体）";
-      $("gate-share").value = opt.suggest;
+    $("gate-share-field").hidden = !shared;
+    if (shared){
+      $("gate-share-label").textContent = "共有した人の名前（" + countOf(shared.owned) + " 体）";
+      $("gate-share").value = suggestName(shared.name);
     }
     $("gate-self").value = "";
     $("gate-err").hidden = true;
-    $("gate-go").textContent = GATE_SUBMIT;
+    $("gate-go").textContent = submit;
     wrap.classList.add("gating");
     $("gate").hidden = false;
     (opt.self ? $("gate-self") : $("gate-share")).focus();
@@ -1301,14 +1313,14 @@ function askGate(opt){
         $("gate-self").focus();
         return;
       }
-      const share = opt.share ? normalizeName($("gate-share").value) : "";
+      const share = shared ? normalizeName($("gate-share").value) : "";
       // 自分の名前はまだ記録になっていない。判定の母集合へ足してから衝突を見る
       const unique = share ? resolveName(share, null, self ? [self] : []) : "";
       if (unique !== share && offer !== unique){
         offer = unique;
         $("gate-err").textContent = takenNotice(share, unique);
         $("gate-err").hidden = false;
-        $("gate-go").textContent = "「" + unique + "」で" + GATE_SUBMIT;
+        $("gate-go").textContent = "「" + unique + "」で" + submit;
         $("gate-share").focus();
         return;
       }
@@ -1323,7 +1335,7 @@ function askGate(opt){
     $("gate-self").oninput = $("gate-share").oninput = () => {
       if (offer === null) return;
       offer = null;
-      $("gate-go").textContent = GATE_SUBMIT;
+      $("gate-go").textContent = submit;
       $("gate-err").hidden = true;
     };
   });
@@ -1410,9 +1422,55 @@ function readHash(){
   const slots = SLOT_ORDERS[s.slice(0, dot)];
   if (!slots) return null;
   try {
-    return { name: normalizeName(q.get("n")) || "共有された記録", owned: unpackBits(s.slice(dot + 1), slots) };
+    // 出所のハッシュを添える。受け取り終わりに消してよいのは、消そうとしている時点でも
+    // まだ同じものが載っているときだけ ── 待っている間に次のリンクが貼られていることがある
+    return {
+      name: normalizeName(q.get("n")) || "共有された記録",
+      owned: unpackBits(s.slice(dot + 1), slots),
+      hash: location.hash
+    };
   } catch (e) { console.warn("bad share hash", e); return null; }
 }
+
+// 共有記録を受け入れて、その分のハッシュを消す。名前が空なら受け取らない（TASK0007 の
+// 挙動）。受け取っても断ってもハッシュは消す ── 消すから、同じリンクをもう一度貼れば効く
+function settleShared(shared, name){
+  if (name) acceptShared(shared, name);
+  save();
+  if (location.hash === shared.hash){
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
+// 起動が終わるまで、および受け取りの最中は受け取れない。その間に届いた分は値でなく
+// 「また来た」だけを控える。値を控えると、済んだものをもう一度受け取ることがある ──
+// 受け取りの印はハッシュを消すことなので、印はハッシュから読み直す
+let sharedBusy = true;
+let sharedAgain = false;
+
+// ハッシュに載っている共有記録を受け取る。開いたままのタブへ貼られたときと、記録が
+// ある人が共有リンクで開いたときの両方がここを通る。載っていなければ何もしない
+async function takeShared(){
+  if (sharedBusy) { sharedAgain = true; return; }
+  sharedAgain = false;
+  const shared = readHash();
+  if (!shared) return;
+  sharedBusy = true;
+  try {
+    // 受け取ると表示中の記録が変わる。タブを切り替えたときと同じ後始末が要る ──
+    // 開いたままのボックスは、開いた時点の記録に紐づいている
+    closeName(); closeDel(); showPrint(false); showTrade(false);
+    printPicks = null;
+    const got = await askGate({ self: false, shared: shared });
+    settleShared(shared, got.share);
+    drawTabs(); tally(); render();
+  } finally { sharedBusy = false; }
+  if (sharedAgain) takeShared();
+}
+
+// ハッシュだけが変わる遷移ではページが読み直されず、起動処理は走らない。開いたままの
+// タブへ共有リンクを貼られたときは、これだけが受け取りの契機になる
+window.addEventListener("hashchange", takeShared);
 
 async function writeNow(){
   try {
@@ -1958,21 +2016,18 @@ $("x-in").onclick = () => {
   if (!db.profiles) db.profiles = [];
   if (db.active >= db.profiles.length) db.active = 0;
 
-  const shared = readHash();
+  // 門を開くのは記録が 1 件も無いときだけ。共有リンク付きなら、自分と送り手を 1 枚で
+  // 決める（分けて聞くと 1 回目が誰の名前なのか伝わらない）。記録がある人の受け取りは
+  // 門ではなく、下の takeShared が引き受ける
   const needSelf = !db.profiles.length;
-  if (needSelf || shared){
-    const got = await askGate({
-      self: needSelf,
-      share: !!shared,
-      count: shared ? countOf(shared.owned) : 0,
-      suggest: shared ? suggestName(shared.name) : ""
-    });
-    if (needSelf){ db.profiles.push({ name: got.self, owned: {} }); db.active = 0; }
-    // 名前が空なら共有記録は取り込まない（TASK0007 の挙動）
-    if (shared && got.share) acceptShared(shared, got.share);
-    save();
+  if (needSelf){
+    const shared = readHash();
+    const got = await askGate({ self: true, shared: shared });
+    db.profiles.push({ name: got.self, owned: {} });
+    db.active = 0;
+    if (shared) settleShared(shared, got.share);
+    else save();
   }
-  if (shared) history.replaceState(null, "", location.pathname + location.search);
 
   const g = $("guide");
   g.open = !db.guideSeen;
@@ -1980,7 +2035,13 @@ $("x-in").onclick = () => {
     if (!g.open && !db.guideSeen) { db.guideSeen = true; save(); }
   });
 
-  drawTabs(); tally(); render(); showHint();
+  drawTabs(); tally(); render();
+  // ここから受け取れる。記録がある人が共有リンクで開いたぶんも、起動の途中で貼られた
+  // ぶんも、開いたままのタブへ貼られたときと同じ経路を通る
+  sharedBusy = false;
+  await takeShared();
+  // 改名の誘いは受け取りの後に見る。受け取った記録が既定名のままなら、それも対象になる
+  showHint();
   // beforeprint を持たないブラウザ（Safari 13 未満）でも Ctrl+P で白紙にならないよう、
   // 先に組み立てておく。紙に出るのは #sheets だけなので、空だと本当に何も出ない
   buildSheetsSafely();
