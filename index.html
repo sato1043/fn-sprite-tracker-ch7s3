@@ -458,6 +458,9 @@
     <p class="err" id="gate-err" hidden></p>
     <div class="acts">
       <button class="ctl" id="gate-go">はじめる</button>
+      <!-- 上書きは名前が衝突したときだけ出す。文言を相手の名前で組み立てるので、
+           初期値を持たせずに隠しておく -->
+      <button class="ctl" id="gate-over" hidden></button>
     </div>
   </div>
 
@@ -720,7 +723,9 @@ function drawTabs(){
     b.className = "tab";
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", i === db.active ? "true" : "false");
-    b.textContent = p.name + "  " + countOf(p.owned);
+    // 自分の記録にだけ語を添える。textContent は読み上げにもそのまま乗るので、記号と
+    // 代替テキストへ分けずに済む。語を「自分」にしないのは既定名と重なるため
+    b.textContent = p.name + (isSelf(p) ? "（あなた）" : "") + "  " + countOf(p.owned);
     // 名前パネルと削除のボックスは開いた時点の記録に紐づく。切り替えたまま確定させると、
     // 別の記録を改名したり消したりすることになるので閉じる
     b.onclick = () => {
@@ -1159,11 +1164,25 @@ function takenNotice(name, unique){
   return "「" + name + "」はすでにあります。「" + unique + "」になります。";
 }
 
-// 送り手の名前を初期値に使う。ただし既定名は全利用者で共通していて受け手には
-// 何も伝えないため、衝突と併せて連番へ落とす
+// 自分の記録は profiles[0]。データが自分/他人の印を持たないので、「どれが自分か」を
+// 答える規則をここ 1 つへ閉じる。削除・上書き・タブの印がすべてこれを見る。印をデータへ
+// 足すと保存形式・共有リンク・控えの読み込みへ波及するが、規則なら波及しない
+function isSelf(p){ return !!p && p === db.profiles[0] }
+
+// 上書きできる相手を返す。名前を書き込む口はすべて resolveName を通るので名前は一意で、
+// 同名は 1 件に定まる。自分の記録は対象にしない ── 上書きを出すかどうか（ゲート）と、
+// 実際に書けるかどうか（overwriteShared）が同じ判定を見るので、片方だけ緩むことがない
+function overwritable(name){
+  const p = db.profiles.find(x => x.name === name);
+  return p && !isSelf(p) ? p : null;
+}
+
+// 送り手の名前を初期値に使う。既定名は全利用者で共通していて受け手には何も伝えないので
+// 落とす（この判定が先。後ろへ回すと衝突の側で拾ってしまう）。衝突は上書きを選べるので
+// 落とさない ── ただし相手が自分の記録なら上書きできないので、その衝突だけは落とす
 function suggestName(from){
   const taken = nameTaken(null, null);
-  if (!from || from === DEFAULT_NAME || taken(from)){
+  if (!from || from === DEFAULT_NAME || (taken(from) && !overwritable(from))){
     return uniqueName("フレンド", taken);
   }
   return from;
@@ -1176,6 +1195,18 @@ function acceptShared(shared, name){
   db.active = db.profiles.length - 1;
   save();
   return unique;
+}
+
+// 上書きは owned を丸ごと置き換える。持っている分だけを足すと、相手が手放したものが
+// 残り続けて「交換相手の最新状態へ揃える」にならない。相手は overwritable が決めるので、
+// 自分の記録はここからも書けない
+function overwriteShared(shared, name){
+  const p = overwritable(name);
+  if (!p) return null;
+  p.owned = shared.owned;
+  db.active = db.profiles.indexOf(p);
+  save();
+  return p.name;
 }
 
 // ボックスを開いた操作子を覚えておき、閉じるときに戻す。ボックスが hidden になるとフォーカスを持つ
@@ -1300,12 +1331,14 @@ function askGate(opt){
     $("gate-self").value = "";
     $("gate-err").hidden = true;
     $("gate-go").textContent = submit;
+    // 上書きは名前が衝突したときだけ出す。開き直しで前回の提示が残らないよう畳む
+    $("gate-over").hidden = true;
     wrap.classList.add("gating");
     $("gate").hidden = false;
     (opt.self ? $("gate-self") : $("gate-share")).focus();
 
     let offer = null;
-    const go = () => {
+    const go = over => {
       const self = opt.self ? normalizeName($("gate-self").value) : "";
       if (opt.self && !self){
         $("gate-err").textContent = "あなたの名前を入れてください。";
@@ -1314,28 +1347,47 @@ function askGate(opt){
         return;
       }
       const share = shared ? normalizeName($("gate-share").value) : "";
+      // 上書きの相手は押された時点の欄から引き直す。書き直しは提示ごと畳んでボタンを
+      // 隠すので、ここへ null が来るのは想定外の筋だけ。そのときは追加の側へ落とす
+      const target = share ? overwritable(share) : null;
+      const finish = (name, mode) => {
+        wrap.classList.remove("gating");
+        $("gate").hidden = true;
+        $("gate-over").hidden = true;
+        resolve({ self: self, share: name, over: mode });
+      };
+      if (over && target) { finish(share, true); return; }
       // 自分の名前はまだ記録になっていない。判定の母集合へ足してから衝突を見る
       const unique = share ? resolveName(share, null, self ? [self] : []) : "";
       if (unique !== share && offer !== unique){
         offer = unique;
-        $("gate-err").textContent = takenNotice(share, unique);
+        // 上書きできる衝突では、失われる側を名指しで書く。連番になる旨だけでは
+        // 「上書きする」を押した先で何が消えるのか読めない
+        $("gate-err").textContent = target
+          ? "「" + share + "」はすでにあります。上書きすると、いまの「" + share
+            + "」の所持は消えて、共有された内容になります。"
+          : takenNotice(share, unique);
         $("gate-err").hidden = false;
         $("gate-go").textContent = "「" + unique + "」で" + submit;
+        $("gate-over").textContent = "「" + share + "」を上書きする";
+        $("gate-over").hidden = !target;
         $("gate-share").focus();
         return;
       }
-      wrap.classList.remove("gating");
-      $("gate").hidden = true;
-      resolve({ self: self, share: unique });
+      finish(unique, false);
     };
-    $("gate-go").onclick = go;
+    $("gate-go").onclick = () => go(false);
+    // 上書きは押し分けでだけ通す。Enter は追加の側へ束ねる（取り返しのつかない方を
+    // 既定の打鍵に置かない。削除のボックスで「やめる」に焦点を置くのと同じ考え方）
+    $("gate-over").onclick = () => go(true);
     $("gate-self").onkeydown = $("gate-share").onkeydown =
-      e => { if (e.key === "Enter") go(); };
+      e => { if (e.key === "Enter") go(false); };
     // どちらの欄も母集合を変える。書き直されたら提示を捨てる
     $("gate-self").oninput = $("gate-share").oninput = () => {
       if (offer === null) return;
       offer = null;
       $("gate-go").textContent = submit;
+      $("gate-over").hidden = true;
       $("gate-err").hidden = true;
     };
   });
@@ -1434,8 +1486,11 @@ function readHash(){
 
 // 共有記録を受け入れて、その分のハッシュを消す。名前が空なら受け取らない（TASK0007 の
 // 挙動）。受け取っても断ってもハッシュは消す ── 消すから、同じリンクをもう一度貼れば効く
-function settleShared(shared, name){
-  if (name) acceptShared(shared, name);
+function settleShared(shared, got){
+  // ゲートが返した結果をそのまま受ける。名前だけを受けると、上書きか追加かを呼ぶ側が
+  // 組み立て直すことになり、口ごとに規則が割れる
+  if (got.over) overwriteShared(shared, got.share);
+  else if (got.share) acceptShared(shared, got.share);
   save();
   if (location.hash === shared.hash){
     history.replaceState(null, "", location.pathname + location.search);
@@ -1463,7 +1518,7 @@ async function takeShared(){
     closeName(); closeDel(); showImport(false); showPrint(false); showTrade(false);
     printPicks = null;
     const got = await askGate({ self: false, shared: shared });
-    settleShared(shared, got.share);
+    settleShared(shared, got);
     drawTabs(); tally(); render();
   } finally { sharedBusy = false; }
   if (sharedAgain) takeShared();
@@ -1529,7 +1584,7 @@ $("f-rename").onclick = () => {
   });
 };
 
-// 押しても効かない理由もボタン自身のラベルで返す。1 件しかないという当たり前の事実に、
+// 押しても効かない理由もボタン自身のラベルで返す。消せないと決まっている記録に、
 // ボックスを開いて閉じる操作まで強いない。戻す先は書き換わる前のラベルから取る
 const DELETE_LABEL = $("f-delete").textContent;
 
@@ -1539,7 +1594,9 @@ const DELETE_LABEL = $("f-delete").textContent;
 let delTarget = null;
 
 $("f-delete").onclick = function(){
-  if (db.profiles.length === 1) { flash(this, "1 件では消せません", DELETE_LABEL); return; }
+  // 記録が 1 件ならそれは必ず profiles[0] なので、この 1 つが「1 件では消せない」も含む。
+  // 規則が 1 つなら、断る理由も 1 つで足りる
+  if (isSelf(cur())) { flash(this, "自分の記録は消せません", DELETE_LABEL); return; }
   const p = cur();
   const n = countOf(p.owned);
   delTarget = p;
@@ -1570,7 +1627,9 @@ $("del-go").onclick = () => {
   showTrade(false);
   // 覚えた記録の現在の位置を引く。db.active はボックスが開いている間にも動きうる
   const i = p ? db.profiles.indexOf(p) : -1;
-  if (i < 0) return;
+  // 入口（ボタン）は開く契機しか塞がない。自分の記録を消さないことは書き込み口でも
+  // 状態として守る。通常はここへ来ないので、控えとして働く
+  if (i < 0 || isSelf(p)) return;
   closeName();
   db.profiles.splice(i, 1);
   db.active = 0;
@@ -2026,7 +2085,7 @@ $("x-in").onclick = () => {
     const got = await askGate({ self: true, shared: shared });
     db.profiles.push({ name: got.self, owned: {} });
     db.active = 0;
-    if (shared) settleShared(shared, got.share);
+    if (shared) settleShared(shared, got);
     else save();
   }
 
